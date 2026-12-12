@@ -6,8 +6,9 @@ An Android Minecraft launcher project built around a customizable **Liquid Glass
 
 ### Interface and personalisation
 - Kotlin + Jetpack Compose Android application
-- Haze 2.2.0 Glass renderer with captured background, refraction, depth blur, tint, edge response and specular lighting
-- Real source-backed surfaces instead of transparent gradient-only cards
+- Haze 2.2.0 Glass renderer with captured-background optics, tint, edge response and specular lighting
+- Haze source-backed Blur layer on Android 13 through Android 17.1, so cards blur real pixels behind them
+- Native Android window-backdrop Glass eligibility on Android 17.2 / SDK 37.2+
 - Accent colour and glass-strength controls
 - Widget gallery: add and remove widget types
 - Reorder widgets by long-press dragging or the accessible move controls
@@ -44,7 +45,7 @@ The Play control remains disabled until a supported game runtime is available. T
 
 The UI uses [Haze 2.2.0](https://github.com/chrisbanes/haze), including its `haze-glass` module. Panels use the window-backdrop input with a captured-source fallback. The styles configure refraction, depth blur, tint, specular lighting, chromatic dispersion and edge response. The experimental Android native backdrop path is enabled before Compose attaches the surfaces.
 
-The app currently requires **Android 13 / API 33 or newer**. The experimental Haze native window-backdrop renderer requires a hardware-accelerated window on Android 17 full SDK 37.2. The native path is enabled before Compose attaches the Glass surfaces. On earlier Android versions, Haze falls back to captured-source rendering; that fallback can simplify the material and omit true refraction/chromatic aberration. Check [the Glass renderer notes](docs/GLASS_RENDERING.md) for the exact behavior.
+The app currently requires **Android 13 / API 33 or newer**. On Android 13 through Android 17.1 it uses Haze's captured-source Blur module to blur the real wallpaper/content behind each panel, with Haze Glass edge lighting and tint. The full native window-backdrop Glass renderer is only eligible on a hardware-accelerated window on Android 17 QPR2 / SDK 37.2 or newer. On older Android versions the Glass fallback simplifies refraction and chromatic aberration, but the separate Blur layer keeps real backdrop blur. Check [the Glass renderer notes](docs/GLASS_RENDERING.md) for exact behavior.
 
 This is not Apple's private iOS implementation and does not promise pixel-for-pixel iOS Liquid Glass parity. It uses Haze's real Glass renderer and native backdrop path where supported, rather than a static transparent tint.
 
