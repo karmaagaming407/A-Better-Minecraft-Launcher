@@ -62,6 +62,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
@@ -90,6 +91,7 @@ import com.abetterminecraftlauncher.bridge.NativeBridge
 import com.abetterminecraftlauncher.data.MojangVersionRepository
 import com.abetterminecraftlauncher.data.MojangVersionEntry
 import com.abetterminecraftlauncher.model.LauncherWidget
+import com.abetterminecraftlauncher.model.GlassAppearance
 import com.abetterminecraftlauncher.model.WidgetKind
 import com.abetterminecraftlauncher.model.defaultWidgets
 import com.abetterminecraftlauncher.storage.LauncherPreferences
@@ -122,6 +124,18 @@ private val LocalLauncherHazeState = staticCompositionLocalOf<HazeState> {
     error("Launcher Haze state was not provided")
 }
 
+private data class GlassPalette(
+    val isLight: Boolean,
+    val foreground: Color,
+    val muted: Color,
+    val label: Color,
+    val edge: Color
+)
+
+private val LocalGlassPalette = staticCompositionLocalOf {
+    GlassPalette(false, Color(0xFFF4F7FF), LocalGlassPalette.current.muted, LocalGlassPalette.current.label, Color.White)
+}
+
 private val accentChoices = listOf(
     Color(0xFF91B5FF),
     Color(0xFFB69AFF),
@@ -139,6 +153,7 @@ fun LauncherApp() {
     var widgets by remember { mutableStateOf(LauncherPreferences.loadWidgets(context)) }
     var accentIndex by remember { mutableIntStateOf(LauncherPreferences.loadAccentIndex(context)) }
     var glassStrength by remember { mutableFloatStateOf(LauncherPreferences.loadGlassStrength(context)) }
+    var glassAppearance by remember { mutableStateOf(LauncherPreferences.loadGlassAppearance(context)) }
     var memoryBudgetMib by remember { mutableIntStateOf(LauncherPreferences.loadMemoryBudgetMib(context)) }
     var backgroundUri by remember { mutableStateOf(LauncherPreferences.loadBackgroundUri(context)) }
     var latestRelease by rememberSaveable { mutableStateOf<String?>(null) }
@@ -179,6 +194,9 @@ fun LauncherApp() {
     LaunchedEffect(glassStrength) {
         LauncherPreferences.saveGlassStrength(context, glassStrength)
     }
+    LaunchedEffect(glassAppearance) {
+        LauncherPreferences.saveGlassAppearance(context, glassAppearance)
+    }
     LaunchedEffect(memoryBudgetMib) {
         LauncherPreferences.saveMemoryBudgetMib(context, memoryBudgetMib)
     }
@@ -187,16 +205,26 @@ fun LauncherApp() {
     }
 
     val accent = accentChoices[accentIndex]
+    val glassPalette = if (glassAppearance == GlassAppearance.LIGHT) {
+        GlassPalette(true, Color(0xFF182235), Color(0xFF526078), Color(0xFF63718A), Color.White)
+    } else {
+        GlassPalette(false, Color(0xFFF4F7FF), Color(0xFFB8C4D8), Color(0xFFA9B8D3), Color.White)
+    }
 
+    CompositionLocalProvider(
+        LocalGlassPalette provides glassPalette,
+        LocalContentColor provides glassPalette.foreground
+    ) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF080D19))
+            .background(if (glassPalette.isLight) Color(0xFFE7EDF7) else Color(0xFF080D19))
     ) {
         // This is the real captured image source used by the Glass renderer.
         LauncherBackdrop(
             accent = accent,
             backgroundUri = backgroundUri,
+            isLight = glassPalette.isLight,
             modifier = Modifier
                 .fillMaxSize()
                 .hazeSource(state = hazeState)
@@ -215,10 +243,10 @@ fun LauncherApp() {
                                         input = HazeInput.Sources(hazeState),
                                         style = HazeBlurStyle {
                                             blurRadius(22.dp)
-                                            noiseFactor(0.06f)
+                                            noiseFactor(0.04f)
                                             colorEffects(
                                                 listOf(
-                                                    HazeColorEffect.tint(Color(0xFFB7C9FF).copy(alpha = 0.035f))
+                                                    HazeColorEffect.tint(if (glassPalette.isLight) Color.White.copy(alpha = 0.10f) else Color(0xFFB7C9FF).copy(alpha = 0.035f))
                                                 )
                                             )
                                         }
@@ -229,13 +257,13 @@ fun LauncherApp() {
                             modifier = Modifier.hazeGlass(
                                 input = HazeInput.Backdrop(hazeState),
                                 style = GlassStyle.clear.then {
-                                    tint(Color(0xFFB7C9FF).copy(alpha = 0.045f))
-                                    specularIntensity(0.78f)
-                                    ambientResponse(0.72f)
+                                    tint(if (glassPalette.isLight) Color.White.copy(alpha = 0.22f) else Color(0xFFB7C9FF).copy(alpha = 0.045f))
+                                    specularIntensity(if (glassPalette.isLight) 1.0f else 0.88f)
+                                    ambientResponse(if (glassPalette.isLight) 0.92f else 0.78f)
                                 }
                             ),
                             containerColor = Color.Transparent,
-                            contentColor = Color.White
+                            contentColor = glassPalette.foreground
                         ) {
                             LauncherPage.entries.forEach { destination ->
                                 NavigationBarItem(
@@ -296,6 +324,8 @@ fun LauncherApp() {
                             accent = accent,
                             accentIndex = accentIndex,
                             glassStrength = glassStrength,
+                            glassAppearance = glassAppearance,
+                            onGlassAppearanceChanged = { glassAppearance = it },
                             memoryBudgetMib = memoryBudgetMib,
                             onMemoryBudgetChanged = { memoryBudgetMib = it },
                             onAccentSelected = { accentIndex = it },
@@ -311,10 +341,13 @@ fun LauncherApp() {
     }
 }
 
+    }
+
 @Composable
 private fun LauncherBackdrop(
     accent: Color,
     backgroundUri: String?,
+    isLight: Boolean,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -335,11 +368,8 @@ private fun LauncherBackdrop(
     Box(
         modifier = modifier.background(
             Brush.linearGradient(
-                colors = listOf(
-                    Color(0xFF14233E),
-                    Color(0xFF080D19),
-                    Color(0xFF211431)
-                )
+                colors = if (isLight) listOf(Color(0xFFF5F8FF), Color(0xFFDCE6F4), Color(0xFFEDE5F7))
+                else listOf(Color(0xFF14233E), Color(0xFF080D19), Color(0xFF211431))
             )
         )
     ) {
@@ -357,9 +387,9 @@ private fun LauncherBackdrop(
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            Color(0xFF070B16).copy(alpha = if (backgroundBitmap == null) 0.06f else 0.48f),
-                            Color(0xFF070B16).copy(alpha = if (backgroundBitmap == null) 0.02f else 0.62f),
-                            Color(0xFF070B16).copy(alpha = if (backgroundBitmap == null) 0.10f else 0.52f)
+                            (if (isLight) Color.White else Color(0xFF070B16)).copy(alpha = if (backgroundBitmap == null) 0.06f else 0.38f),
+                            (if (isLight) Color.White else Color(0xFF070B16)).copy(alpha = if (backgroundBitmap == null) 0.02f else 0.48f),
+                            (if (isLight) Color.White else Color(0xFF070B16)).copy(alpha = if (backgroundBitmap == null) 0.10f else 0.42f)
                         )
                     )
                 )
@@ -436,7 +466,7 @@ private fun TopBar(accent: Color) {
             Icon(Icons.Filled.Dashboard, contentDescription = null, tint = Color(0xFF101828))
         }
         Column(Modifier.padding(start = 12.dp).weight(1f)) {
-            Text("A BETTER", fontSize = 10.sp, letterSpacing = 2.sp, color = Color(0xFFA8B5D0))
+            Text("A BETTER", fontSize = 10.sp, letterSpacing = 2.sp, color = LocalGlassPalette.current.label)
             Text("Minecraft Launcher", fontSize = 18.sp, fontWeight = FontWeight.Bold)
         }
         Surface(
@@ -462,7 +492,7 @@ private fun HomePage(
     Column(Modifier.fillMaxSize()) {
         Text("YOUR GAME SPACE", color = Color(0xFFA9B8D3), fontSize = 10.sp, letterSpacing = 2.sp)
         Text("Welcome back", fontSize = 29.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 5.dp))
-        Text("Your Minecraft hub, arranged your way.", color = Color(0xFFB0BCD0), fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp, bottom = 18.dp))
+        Text("Your Minecraft hub, arranged your way.", color = LocalGlassPalette.current.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp, bottom = 18.dp))
         GlassPanel(accent, glassStrength, Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -473,7 +503,7 @@ private fun HomePage(
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(top = 5.dp)
                     )
-                    Text(catalogStatus, color = Color(0xFFB7C2D5), fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+                    Text(catalogStatus, color = LocalGlassPalette.current.muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
                     Button(
                         onClick = onOpenJava,
                         modifier = Modifier.padding(top = 14.dp)
@@ -499,7 +529,7 @@ private fun HomePage(
         }
         if (widgets.isEmpty()) {
             GlassPanel(accent, glassStrength, Modifier.fillMaxWidth()) {
-                Text("Your dashboard is empty. Add widgets to make it yours.", color = Color(0xFFB8C5D8))
+                Text("Your dashboard is empty. Add widgets to make it yours.", color = LocalGlassPalette.current.muted)
             }
         } else {
             // Wide widgets occupy a complete row. Compact widgets are paired
@@ -1114,6 +1144,8 @@ private fun SettingsPage(
     accent: Color,
     accentIndex: Int,
     glassStrength: Float,
+    glassAppearance: GlassAppearance,
+    onGlassAppearanceChanged: (GlassAppearance) -> Unit,
     memoryBudgetMib: Int,
     onMemoryBudgetChanged: (Int) -> Unit,
     onAccentSelected: (Int) -> Unit,
@@ -1175,6 +1207,16 @@ private fun SettingsPage(
                 fontSize = 11.sp,
                 modifier = Modifier.padding(top = 5.dp)
             )
+        }
+        GlassPanel(accent, glassStrength, Modifier.fillMaxWidth().padding(top = 12.dp)) {
+            Text("LIQUID GLASS APPEARANCE", fontSize = 10.sp, letterSpacing = 1.5.sp, color = accent)
+            Text("Choose the glass material used throughout the launcher.", color = LocalGlassPalette.current.muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp, bottom = 12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (glassAppearance == GlassAppearance.DARK) Button(onClick = { onGlassAppearanceChanged(GlassAppearance.DARK) }, modifier = Modifier.weight(1f)) { Text("Dark glass") }
+                else OutlinedButton(onClick = { onGlassAppearanceChanged(GlassAppearance.DARK) }, modifier = Modifier.weight(1f)) { Text("Dark glass") }
+                if (glassAppearance == GlassAppearance.LIGHT) Button(onClick = { onGlassAppearanceChanged(GlassAppearance.LIGHT) }, modifier = Modifier.weight(1f)) { Text("Light glass") }
+                else OutlinedButton(onClick = { onGlassAppearanceChanged(GlassAppearance.LIGHT) }, modifier = Modifier.weight(1f)) { Text("Light glass") }
+            }
         }
         GlassPanel(accent, glassStrength, Modifier.fillMaxWidth().padding(top = 12.dp)) {
             Text("LIQUID GLASS INTENSITY", fontSize = 10.sp, letterSpacing = 1.5.sp, color = accent)
@@ -1258,6 +1300,7 @@ private fun GlassPanel(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val hazeState = LocalLauncherHazeState.current
+    val palette = LocalGlassPalette.current
     val panelShape = RoundedCornerShape(24.dp)
     val nativeGlass = remember { GlassRuntimeSupport.nativeBackdropGlassAvailable() }
 
@@ -1266,34 +1309,34 @@ private fun GlassPanel(
     // actual background pixels, rather than substituting a coloured overlay.
     // Android 17.2+ uses the native backdrop Glass path and does not need this
     // additional blur layer.
-    val sourceBlurStyle = remember(accent, glassStrength) {
+    val sourceBlurStyle = remember(accent, glassStrength, palette.isLight) {
         HazeBlurStyle {
-            blurRadius((14f + 10f * glassStrength.coerceIn(0.15f, 1f)).dp)
-            noiseFactor(0.06f)
+            blurRadius((20f + 14f * glassStrength.coerceIn(0.15f, 1f)).dp)
+            noiseFactor(if (palette.isLight) 0.025f else 0.055f)
             colorEffects(
                 listOf(
-                    HazeColorEffect.tint(accent.copy(alpha = 0.025f * glassStrength))
+                    HazeColorEffect.tint(if (palette.isLight) Color.White.copy(alpha = 0.12f) else accent.copy(alpha = 0.035f * glassStrength))
                 )
             )
         }
     }
 
-    val glassStyle = remember(accent, glassStrength) {
+    val glassStyle = remember(accent, glassStrength, palette.isLight) {
         GlassStyle.regular.then {
-            tint(accent.copy(alpha = 0.075f * glassStrength))
+            tint(if (palette.isLight) Color.White.copy(alpha = 0.22f * glassStrength) else Color(0xFF0A1220).copy(alpha = 0.20f * glassStrength))
             optics(
                 GlassOptics.regular.copy(
                     refractionStrength = glassStrength.coerceIn(0.15f, 1f),
                     refractionHeightFraction = 0.34f
                 )
             )
-            specularIntensity(0.92f)
-            ambientResponse(0.82f)
-            edgeSoftness(14.dp)
+            specularIntensity(if (palette.isLight) 1.0f else 0.94f)
+            ambientResponse(if (palette.isLight) 1.0f else 0.82f)
+            edgeSoftness(10.dp)
             shape(panelShape)
-            chromaticAberrationStrength(0.12f)
-            rimHighlight(0.34f, 1.5.dp, 0.72f)
-            edgeOutline(Color.White.copy(alpha = 0.25f), 0.7.dp)
+            chromaticAberrationStrength(if (palette.isLight) 0.22f else 0.16f)
+            rimHighlight(if (palette.isLight) 0.48f else 0.38f, 1.8.dp, 0.78f)
+            edgeOutline(palette.edge.copy(alpha = if (palette.isLight) 0.72f else 0.30f), 0.85.dp)
             // The Blur layer behind this surface supplies a real source blur
             // on older Android versions; avoid a second opaque fallback scrim.
             fallbackColor(Color.Transparent)
@@ -1323,7 +1366,7 @@ private fun GlassPanel(
                     style = glassStyle
                 )
                 .clip(panelShape)
-                .border(1.dp, Color.White.copy(alpha = 0.12f), panelShape)
+                .border(1.dp, palette.edge.copy(alpha = if (palette.isLight) 0.58f else 0.13f), panelShape)
                 .padding(16.dp),
             content = content
         )
