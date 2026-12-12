@@ -2,6 +2,9 @@ package com.abetterminecraftlauncher.data
 
 import android.content.Context
 import android.net.Uri
+import org.json.JSONArray
+import java.net.URLEncoder
+import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -10,6 +13,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 import java.util.zip.ZipInputStream
+
+data class ModrinthPackProject(val id: String, val title: String, val description: String, val author: String, val downloads: Long, val iconUrl: String?)
 
 data class ModrinthPackInstallResult(
     val name: String,
@@ -25,6 +30,89 @@ object ModrinthPackRepository {
     private const val MAX_ENTRY = 250L * 1024L * 1024L
     private const val MAX_FILES = 12000
     private const val AGENT = "A-Better-Minecraft-Launcher/0.3.0"
+
+    suspend fun search(query: String, gameVersion: String): List<ModrinthPackProject> = withContext(Dispatchers.IO) {
+        val facets = JSONArray().put(JSONArray().put("project_type:modpack"))
+        if (gameVersion.isNotBlank()) facets.put(JSONArray().put("versions:$gameVersion"))
+        val address = "https://api.modrinth.com/v2/search?query=${URLEncoder.encode(query, "UTF-8")}&facets=${URLEncoder.encode(facets.toString(), "UTF-8")}&limit=20&index=relevance"
+        val connection = (URL(address).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 12000
+            readTimeout = 20000
+            setRequestProperty("User-Agent", AGENT)
+            setRequestProperty("Accept", "application/json")
+        }
+        try {
+            require(connection.responseCode in 200..299) { "Modrinth pack search failed (HTTP ${connection.responseCode})" }
+            val root = JSONObject(connection.inputStream.bufferedReader().use { it.readText().take(5 * 1024 * 1024) })
+            val hits = root.optJSONArray("hits") ?: JSONArray()
+            buildList {
+                for (i in 0 until hits.length()) {
+                    val item = hits.optJSONObject(i) ?: continue
+                    add(ModrinthPackProject(
+                        item.optString("project_id"),
+                        item.optString("title"),
+                        item.optString("description"),
+                        item.optString("author"),
+                        item.optLong("downloads"),
+                        item.optString("icon_url").takeIf { it.startsWith("https://") }
+                    ))
+                }
+            }
+        } finally { connection.disconnect() }
+    }
+
+    suspend fun downloadLatest(context: Context, projectId: String): Uri = withContext(Dispatchers.IO) {
+        require(projectId.matches(Regex("[A-Za-z0-9]{4,16}"))) { "Invalid Modrinth project ID" }
+        val address = "https://api.modrinth.com/v2/project/$projectId/version"
+        val connection = (URL(address).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 12000
+            readTimeout = 20000
+            setRequestProperty("User-Agent", AGENT)
+        }
+        val version = try {
+            require(connection.responseCode in 200..299) { "Could not load modpack versions" }
+            val array = JSONArray(connection.inputStream.bufferedReader().use { it.readText().take(8 * 1024 * 1024) })
+            (0 until array.length()).asSequence().mapNotNull { array.optJSONObject(it) }
+                .firstOrNull { item ->
+                    val files = item.optJSONArray("files") ?: JSONArray()
+                    (0 until files.length()).any { files.optJSONObject(it)?.optString("filename")?.endsWith(".mrpack", true) == true }
+                } ?: error("No downloadable .mrpack version found")
+        } finally { connection.disconnect() }
+        val files = version.getJSONArray("files")
+        val file = (0 until files.length()).asSequence().mapNotNull { files.optJSONObject(it) }
+            .firstOrNull { it.optBoolean("primary") && it.optString("filename").endsWith(".mrpack", true) }
+            ?: (0 until files.length()).asSequence().mapNotNull { files.optJSONObject(it) }
+                .firstOrNull { it.optString("filename").endsWith(".mrpack", true) }
+            ?: error("Modrinth version has no .mrpack file")
+        val remote = URL(file.getString("url"))
+        require(remote.protocol == "https" && remote.host == "cdn.modrinth.com") { "Unapproved modpack download host" }
+        val target = File(context.cacheDir, "modrinth-${projectId}-${System.nanoTime()}.mrpack")
+        val download = (remote.openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15000
+            readTimeout = 30000
+            instanceFollowRedirects = false
+            setRequestProperty("User-Agent", AGENT)
+        }
+        try {
+            require(download.responseCode in 200..299) { "Modrinth download failed (HTTP ${download.responseCode})" }
+            require(download.contentLengthLong in 1..MAX_ARCHIVE) { "Modpack archive size is invalid" }
+            download.inputStream.use { input -> target.outputStream().buffered().use { output ->
+                val buffer = ByteArray(32 * 1024)
+                var total = 0L
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    require(total <= MAX_ARCHIVE) { "Modpack exceeds 1 GiB" }
+                    output.write(buffer, 0, count)
+                }
+            } }
+        } catch (error: Exception) {
+            target.delete()
+            throw error
+        } finally { download.disconnect() }
+        Uri.fromFile(target)
+    }
 
     suspend fun install(context: Context, uri: Uri, profileId: String): ModrinthPackInstallResult =
         withContext(Dispatchers.IO) {
