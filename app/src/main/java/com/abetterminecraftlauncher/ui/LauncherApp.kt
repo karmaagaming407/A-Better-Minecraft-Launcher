@@ -603,7 +603,7 @@ private fun SettingsPage(
         GlassPanel(accent, glassStrength, Modifier.fillMaxWidth().padding(top = 12.dp)) {
             Text("NATIVE CORE", color = accent, fontSize = 10.sp, letterSpacing = 1.5.sp)
             Text(NativeBridge.statusLine(), modifier = Modifier.padding(top = 8.dp), fontSize = 13.sp)
-            Text("Rust is built as a native Android library and loaded through JNI.", color = Color(0xFFB8C4D8), fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+            Text(NativeBridge.capabilitiesLine(), color = Color(0xFFB8C4D8), fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp))
         }
         Spacer(Modifier.height(18.dp))
     }
