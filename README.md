@@ -1,6 +1,8 @@
 # A Better Minecraft Launcher
 
-An Android Minecraft launcher project built around a customizable **Liquid Glass** dashboard, with Kotlin/Compose on Android and a Rust native core.
+An Android Minecraft launcher project built around a customizable **Liquid Glass** dashboard.
+
+**The Android interface is Kotlin + Jetpack Compose. The launcher engine foundation is Rust**, compiled into Android shared libraries and called through JNI. GitHub may show Kotlin as the largest language because the Android screen and platform integration are Kotlin; that does not mean the Rust native core is missing.
 
 ## What is implemented
 
@@ -25,6 +27,10 @@ An Android Minecraft launcher project built around a customizable **Liquid Glass
 - Rust parsing and validation of Mojang's public version manifest
 - Rust download plan/path validation, instance catalogue and Java heap argument planner
 - Kotlin network client fetches the public Mojang version index and passes it to Rust for validation
+- Java page lists official Mojang releases/snapshots and downloads individual version metadata JSON files
+- Downloaded version metadata is SHA-1 verified, checked against its version ID and atomically stored in app-private storage
+- Downloads page lists the verified metadata files stored on the device
+- Home dashboard shows the latest Mojang release and links to the Java version browser
 - Bedrock page detects and opens the user's installed official Minecraft app
 
 ## Important status
@@ -33,8 +39,9 @@ This is a working launcher shell and native-core foundation, **not yet a finishe
 
 The following are not implemented yet:
 - Microsoft account authentication and secure token storage
-- Java runtime installation, verified Minecraft asset downloads and actual Java game execution
+- Installing complete Java client versions, libraries, assets and a compatible Android JVM
 - Graphics, sound, touch and controller integration for Java Edition
+- Actual Java game execution, graphics, sound, touch and controller integration
 - Bedrock world selection and deeper supported integration beyond opening the official installed app
 - Full mod/resource-pack/shader management
 - Server management, live FPS/RAM monitoring and game-session controls
