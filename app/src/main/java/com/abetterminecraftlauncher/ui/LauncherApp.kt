@@ -137,6 +137,20 @@ fun LauncherApp() {
     var accentIndex by remember { mutableIntStateOf(LauncherPreferences.loadAccentIndex(context)) }
     var glassStrength by remember { mutableFloatStateOf(LauncherPreferences.loadGlassStrength(context)) }
     var backgroundUri by remember { mutableStateOf(LauncherPreferences.loadBackgroundUri(context)) }
+    var latestRelease by rememberSaveable { mutableStateOf<String?>(null) }
+    var catalogStatus by rememberSaveable { mutableStateOf("Checking official version catalog…") }
+
+    LaunchedEffect(Unit) {
+        val result = withContext(Dispatchers.IO) {
+            runCatching { MojangVersionRepository.fetchLatest() }
+        }
+        result.onSuccess { summary ->
+            latestRelease = summary.latestRelease
+            catalogStatus = "Official version catalog connected"
+        }.onFailure { error ->
+            catalogStatus = error.message ?: "Version catalog unavailable"
+        }
+    }
 
     val backgroundPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -221,7 +235,10 @@ fun LauncherApp() {
                             widgets = widgets,
                             accent = accent,
                             glassStrength = glassStrength,
-                            onCustomize = { page = LauncherPage.WIDGETS }
+                            latestRelease = latestRelease,
+                            catalogStatus = catalogStatus,
+                            onCustomize = { page = LauncherPage.WIDGETS },
+                            onOpenJava = { page = LauncherPage.JAVA }
                         )
                         LauncherPage.JAVA -> EditionPage(
                             title = "Java Edition",
@@ -404,30 +421,36 @@ private fun HomePage(
     widgets: List<LauncherWidget>,
     accent: Color,
     glassStrength: Float,
-    onCustomize: () -> Unit
+    latestRelease: String?,
+    catalogStatus: String,
+    onCustomize: () -> Unit,
+    onOpenJava: () -> Unit
 ) {
     Column(Modifier.fillMaxSize()) {
         Text("YOUR GAME SPACE", color = Color(0xFFA9B8D3), fontSize = 10.sp, letterSpacing = 2.sp)
         Text("Welcome back", fontSize = 29.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 5.dp))
-        Text("Everything you need, in one place.", color = Color(0xFFB0BCD0), fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp, bottom = 18.dp))
+        Text("Your Minecraft hub, arranged your way.", color = Color(0xFFB0BCD0), fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp, bottom = 18.dp))
         GlassPanel(accent, glassStrength, Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("QUICK PLAY", color = accent, fontSize = 10.sp, letterSpacing = 2.sp)
-                    Text("Minecraft Java", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 5.dp))
-                    Text("1.21.x profile · runtime not connected", color = Color(0xFFB7C2D5), fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+                    Text("JAVA EDITION", color = accent, fontSize = 10.sp, letterSpacing = 2.sp)
+                    Text(
+                        latestRelease?.let { "Latest release $it" } ?: "Java version catalog",
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(top = 5.dp)
+                    )
+                    Text(catalogStatus, color = Color(0xFFB7C2D5), fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
                     Button(
-                        onClick = {},
-                        enabled = false,
-                        modifier = Modifier.padding(top = 14.dp),
-                        colors = ButtonDefaults.buttonColors(disabledContainerColor = accent.copy(alpha = 0.24f))
+                        onClick = onOpenJava,
+                        modifier = Modifier.padding(top = 14.dp)
                     ) {
-                        Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                        Icon(Icons.Filled.Devices, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
-                        Text("Play unavailable")
+                        Text("Browse Java versions")
                     }
                 }
-                Icon(Icons.Filled.Devices, contentDescription = null, tint = accent.copy(alpha = 0.8f), modifier = Modifier.size(54.dp))
+                Icon(Icons.Filled.Dashboard, contentDescription = null, tint = accent.copy(alpha = 0.8f), modifier = Modifier.size(54.dp))
             }
         }
         Row(
@@ -446,22 +469,36 @@ private fun HomePage(
                 Text("Your dashboard is empty. Add widgets to make it yours.", color = Color(0xFFB8C5D8))
             }
         } else {
+            // Wide widgets occupy a complete row. Compact widgets are paired
+            // only with another compact widget, preventing accidental layout
+            // overflow when users change sizes in Widget Studio.
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                widgets.chunked(2).forEach { group ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        group.forEach { widget ->
-                            Box(Modifier.weight(if (widget.wide) 2f else 1f)) {
-                                DashboardWidget(widget, accent, glassStrength)
+                var index = 0
+                while (index < widgets.size) {
+                    val current = widgets[index]
+                    if (current.wide) {
+                        DashboardWidget(current, accent, glassStrength, latestRelease, catalogStatus)
+                        index += 1
+                    } else {
+                        val next = widgets.getOrNull(index + 1)?.takeUnless { it.wide }
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Box(Modifier.weight(1f)) {
+                                DashboardWidget(current, accent, glassStrength, latestRelease, catalogStatus)
+                            }
+                            if (next != null) {
+                                Box(Modifier.weight(1f)) {
+                                    DashboardWidget(next, accent, glassStrength, latestRelease, catalogStatus)
+                                }
+                            } else {
+                                Spacer(Modifier.weight(1f))
                             }
                         }
-                        if (group.size == 1 && !group[0].wide) {
-                            Spacer(Modifier.weight(1f))
-                        }
+                        index += if (next == null) 1 else 2
                     }
                 }
                 Spacer(Modifier.height(12.dp))
@@ -481,7 +518,13 @@ private fun readSystemMemoryMiB(context: Context): Pair<Int, Int> {
 }
 
 @Composable
-private fun DashboardWidget(widget: LauncherWidget, accent: Color, glassStrength: Float) {
+private fun DashboardWidget(
+    widget: LauncherWidget,
+    accent: Color,
+    glassStrength: Float,
+    latestRelease: String?,
+    catalogStatus: String
+) {
     val context = LocalContext.current
     var memoryStats by remember(context, widget.id) {
         mutableStateOf(readSystemMemoryMiB(context))
@@ -499,8 +542,8 @@ private fun DashboardWidget(widget: LauncherWidget, accent: Color, glassStrength
         Spacer(Modifier.height(10.dp))
         when (widget.kind) {
             WidgetKind.GAME_STATUS -> {
-                Text("Java Edition", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                Text("Version catalog connected", fontSize = 10.sp, color = Color(0xFFB8C4D8))
+                Text(latestRelease?.let { "Java $it" } ?: "Java Edition", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Text(catalogStatus, fontSize = 10.sp, color = Color(0xFFB8C4D8))
             }
             WidgetKind.PERFORMANCE -> {
                 Text("$availableMiB MiB available", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
