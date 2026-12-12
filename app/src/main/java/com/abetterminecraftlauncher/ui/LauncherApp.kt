@@ -92,6 +92,9 @@ import com.abetterminecraftlauncher.data.MojangVersionRepository
 import com.abetterminecraftlauncher.data.MojangVersionEntry
 import com.abetterminecraftlauncher.data.ModrinthRepository
 import com.abetterminecraftlauncher.data.ModrinthProject
+import com.abetterminecraftlauncher.data.CurseForgeRepository
+import com.abetterminecraftlauncher.data.CurseForgeKeyStore
+import com.abetterminecraftlauncher.data.CurseForgeMod
 import com.abetterminecraftlauncher.model.LauncherWidget
 import com.abetterminecraftlauncher.model.GlassAppearance
 import com.abetterminecraftlauncher.model.WidgetKind
@@ -874,6 +877,11 @@ private fun EditionPage(
                 glassStrength = glassStrength,
                 gameVersion = latestRelease ?: "1.21.11"
             )
+            CurseForgeModsSection(
+                accent = accent,
+                glassStrength = glassStrength,
+                gameVersion = latestRelease ?: "1.21.11"
+            )
 
             GlassPanel(accent, glassStrength, Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
                 Text("JAVA ENGINE STATUS", color = accent, fontSize = 10.sp, letterSpacing = 1.5.sp)
@@ -1021,6 +1029,118 @@ private fun ModrinthModsSection(
             }
         }
         Text("Files are stored in the app's private default profile. Actual game loading is not enabled until the Java runtime and game installation pipeline are complete.",
+            color = LocalGlassPalette.current.muted, fontSize = 10.sp, lineHeight = 15.sp,
+            modifier = Modifier.padding(top = 8.dp))
+    }
+}
+
+
+
+@Composable
+private fun CurseForgeModsSection(
+    accent: Color,
+    glassStrength: Float,
+    gameVersion: String
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var apiKey by remember { mutableStateOf(CurseForgeKeyStore.load(context).orEmpty()) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var loader by rememberSaveable { mutableStateOf("fabric") }
+    var results by remember { mutableStateOf(emptyList<CurseForgeMod>()) }
+    var working by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+
+    Column(Modifier.fillMaxWidth().padding(bottom = 20.dp)) {
+        Text("CURSEFORGE", color = accent, fontSize = 10.sp, letterSpacing = 1.5.sp)
+        Text("CurseForge mod browser", fontSize = 21.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 5.dp))
+        Text("CurseForge requires an approved API key. It is encrypted with Android Keystore on this device.",
+            color = LocalGlassPalette.current.muted, fontSize = 11.sp, lineHeight = 16.sp,
+            modifier = Modifier.padding(top = 4.dp, bottom = 9.dp))
+        OutlinedTextField(
+            value = apiKey,
+            onValueChange = { apiKey = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text("CurseForge API key") },
+            placeholder = { Text("Paste your approved key") }
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+            OutlinedButton(onClick = {
+                runCatching { CurseForgeKeyStore.save(context, apiKey) }
+                    .onSuccess { message = "API key saved securely on this device." }
+                    .onFailure { message = it.message ?: "Could not save API key" }
+            }, enabled = apiKey.isNotBlank()) { Text("Save key") }
+            TextButton(onClick = {
+                CurseForgeKeyStore.clear(context)
+                apiKey = ""
+                message = "Saved API key removed."
+            }) { Text("Remove key") }
+        }
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            singleLine = true,
+            label = { Text("Search CurseForge") }
+        )
+        Text("Minecraft $gameVersion · $loader", color = LocalGlassPalette.current.muted,
+            fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("fabric", "forge", "neoforge", "quilt").forEach { option ->
+                if (loader == option) {
+                    Button(onClick = { loader = option }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 5.dp)) {
+                        Text(option.replaceFirstChar { it.uppercase() }, fontSize = 10.sp)
+                    }
+                } else {
+                    OutlinedButton(onClick = { loader = option }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 5.dp)) {
+                        Text(option.replaceFirstChar { it.uppercase() }, fontSize = 10.sp)
+                    }
+                }
+            }
+        }
+        Button(
+            onClick = {
+                scope.launch {
+                    working = true
+                    message = null
+                    runCatching { CurseForgeRepository.searchMods(apiKey, query.trim(), gameVersion, loader) }
+                        .onSuccess { results = it; if (it.isEmpty()) message = "No matching CurseForge mods found." }
+                        .onFailure { message = it.message ?: "CurseForge search failed" }
+                    working = false
+                }
+            },
+            enabled = !working && apiKey.isNotBlank(),
+            modifier = Modifier.padding(top = 9.dp)
+        ) { Text(if (working) "Searching…" else "Search CurseForge") }
+
+        message?.let {
+            Text(it, color = LocalGlassPalette.current.muted, fontSize = 11.sp,
+                lineHeight = 16.sp, modifier = Modifier.padding(top = 7.dp))
+        }
+        results.forEach { mod ->
+            GlassPanel(accent, glassStrength, Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                Text(mod.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text("${mod.downloads} downloads", color = accent, fontSize = 10.sp,
+                    modifier = Modifier.padding(top = 3.dp))
+                Text(mod.summary, color = LocalGlassPalette.current.muted, fontSize = 11.sp,
+                    lineHeight = 15.sp, modifier = Modifier.padding(top = 5.dp))
+                TextButton(
+                    onClick = {
+                        scope.launch {
+                            working = true
+                            runCatching { CurseForgeRepository.install(context, mod) }
+                                .onSuccess { message = "Installed ${it.name}. Check dependencies before launching." }
+                                .onFailure { message = "Install failed: ${it.message ?: "unknown error"}" }
+                            working = false
+                        }
+                    },
+                    enabled = !working && mod.downloadUrl != null
+                ) { Text(if (mod.downloadUrl == null) "Direct download unavailable" else "Install mod") }
+            }
+        }
+        Text("CurseForge search and direct downloads depend on your API key and the author's distribution permissions.",
             color = LocalGlassPalette.current.muted, fontSize = 10.sp, lineHeight = 15.sp,
             modifier = Modifier.padding(top = 8.dp))
     }
