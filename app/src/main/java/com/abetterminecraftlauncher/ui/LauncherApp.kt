@@ -1326,44 +1326,45 @@ private fun GlassPanel(
     // actual background pixels, rather than substituting a coloured overlay.
     // Android 17.2+ uses the native backdrop Glass path and does not need this
     // additional blur layer.
-    // Restore the original Liquid Glass material that gave the panels
-    // their softer, deeper glass appearance. Keep the newer live backdrop
-    // blur path so the background still moves and blurs behind each panel.
     val sourceBlurStyle = remember(accent, glassStrength, palette.isLight) {
         HazeBlurStyle {
-            blurRadius((14f + 10f * glassStrength.coerceIn(0.15f, 1f)).dp)
-            noiseFactor(0.06f)
+            blurRadius((20f + 14f * glassStrength.coerceIn(0.15f, 1f)).dp)
+            noiseFactor(if (palette.isLight) 0.025f else 0.055f)
             colorEffects(
                 listOf(
-                    HazeColorEffect.tint(
-                        if (palette.isLight) Color.White.copy(alpha = 0.045f * glassStrength)
-                        else accent.copy(alpha = 0.025f * glassStrength)
-                    )
+                    HazeColorEffect.tint(if (palette.isLight) Color.White.copy(alpha = 0.12f) else accent.copy(alpha = 0.035f * glassStrength))
                 )
             )
         }
     }
 
     val glassStyle = remember(accent, glassStrength, palette.isLight) {
-        GlassStyle.regular.then {
-            tint(
-                if (palette.isLight) Color.White.copy(alpha = 0.075f * glassStrength)
-                else accent.copy(alpha = 0.075f * glassStrength)
-            )
+        GlassStyle.clear.then {
+            shape(panelShape)
+            tint(if (palette.isLight) Color.White.copy(alpha = 0.24f * glassStrength) else Color(0xFF101827).copy(alpha = 0.28f * glassStrength))
+            if (!palette.isLight) {
+                // Use the documented dark Clear material instead of a light
+                // Clear surface tinted black.
+                edgeShadow(Color.Black.copy(alpha = 0.25f))
+                contrast(0.12f)
+                whitePoint(-0.18f)
+                chromaMultiplier(1f)
+            }
             optics(
                 GlassOptics.regular.copy(
                     refractionStrength = glassStrength.coerceIn(0.15f, 1f),
                     refractionHeightFraction = 0.34f
                 )
             )
-            specularIntensity(0.92f)
-            ambientResponse(0.82f)
-            edgeSoftness(14.dp)
+            specularIntensity(if (palette.isLight) 1.0f else 0.42f)
+            ambientResponse(if (palette.isLight) 0.95f else 0.22f)
+            edgeSoftness(10.dp)
             shape(panelShape)
-            chromaticAberrationStrength(0.12f)
-            rimHighlight(0.34f, 1.5.dp, 0.72f)
-            edgeOutline(palette.edge.copy(alpha = if (palette.isLight) 0.34f else 0.25f), 0.7.dp)
-            // Keep the real sampled-background blur on older Android versions.
+            chromaticAberrationStrength(if (palette.isLight) 0.22f else 0.16f)
+            rimHighlight(if (palette.isLight) 0.48f else 0.38f, 1.8.dp, 0.78f)
+            edgeOutline(palette.edge.copy(alpha = if (palette.isLight) 0.72f else 0.30f), 0.85.dp)
+            // The Blur layer behind this surface supplies a real source blur
+            // on older Android versions; avoid a second opaque fallback scrim.
             fallbackColor(Color.Transparent)
         }
     }
