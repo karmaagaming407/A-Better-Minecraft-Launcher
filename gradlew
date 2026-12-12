@@ -1,8 +1,8 @@
 #!/usr/bin/env sh
-# Lightweight Gradle bootstrapper. This project intentionally avoids requiring
-# the binary Gradle wrapper JAR to be committed to source control.
+# Lightweight Gradle bootstrapper. The official wrapper JAR is intentionally
+# not committed; this script downloads the pinned Gradle distribution.
 set -eu
-VERSION="8.13"
+VERSION="9.6.0"
 BASE="${GRADLE_USER_HOME:-$HOME/.gradle}/abml"
 INSTALL="$BASE/gradle-$VERSION"
 ARCHIVE="$BASE/gradle-$VERSION-bin.zip"
