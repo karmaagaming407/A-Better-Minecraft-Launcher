@@ -90,6 +90,8 @@ import androidx.compose.ui.unit.sp
 import com.abetterminecraftlauncher.bridge.NativeBridge
 import com.abetterminecraftlauncher.data.MojangVersionRepository
 import com.abetterminecraftlauncher.data.MojangVersionEntry
+import com.abetterminecraftlauncher.data.ModrinthRepository
+import com.abetterminecraftlauncher.data.ModrinthProject
 import com.abetterminecraftlauncher.model.LauncherWidget
 import com.abetterminecraftlauncher.model.GlassAppearance
 import com.abetterminecraftlauncher.model.WidgetKind
@@ -867,6 +869,12 @@ private fun EditionPage(
                 }
             }
 
+            ModrinthModsSection(
+                accent = accent,
+                glassStrength = glassStrength,
+                gameVersion = latestRelease ?: "1.21.11"
+            )
+
             GlassPanel(accent, glassStrength, Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
                 Text("JAVA ENGINE STATUS", color = accent, fontSize = 10.sp, letterSpacing = 1.5.sp)
                 Text(
@@ -883,6 +891,141 @@ private fun EditionPage(
         }
     }
 }
+
+
+@Composable
+private fun ModrinthModsSection(
+    accent: Color,
+    glassStrength: Float,
+    gameVersion: String
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var query by rememberSaveable { mutableStateOf("") }
+    var loader by rememberSaveable { mutableStateOf("fabric") }
+    var results by remember { mutableStateOf(emptyList<ModrinthProject>()) }
+    var loading by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var installed by remember { mutableStateOf(ModrinthRepository.installedMods(context)) }
+    var searching by remember { mutableStateOf(false) }
+
+    Column(Modifier.fillMaxWidth().padding(bottom = 18.dp)) {
+        Text("MOD DISCOVERY", color = accent, fontSize = 10.sp, letterSpacing = 1.5.sp)
+        Text("Find mods on Modrinth", fontSize = 21.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 5.dp))
+        Text("Search and install compatible Java mods directly into this launcher's default profile.",
+            color = LocalGlassPalette.current.muted, fontSize = 12.sp,
+            modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text("Search mods") },
+            placeholder = { Text("e.g. Sodium, JEI, Lithium") }
+        )
+        Text("Minecraft $gameVersion", color = LocalGlassPalette.current.muted,
+            fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp, bottom = 6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("fabric", "forge", "neoforge", "quilt").forEach { option ->
+                if (loader == option) {
+                    Button(onClick = { loader = option }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 5.dp)) {
+                        Text(option.replaceFirstChar { it.uppercase() }, fontSize = 10.sp)
+                    }
+                } else {
+                    OutlinedButton(onClick = { loader = option }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 5.dp)) {
+                        Text(option.replaceFirstChar { it.uppercase() }, fontSize = 10.sp)
+                    }
+                }
+            }
+        }
+        Button(
+            onClick = {
+                scope.launch {
+                    searching = true
+                    message = null
+                    runCatching {
+                        ModrinthRepository.searchMods(query.trim(), gameVersion, loader)
+                    }.onSuccess {
+                        results = it
+                        if (it.isEmpty()) message = "No compatible mods found. Try another search or loader."
+                    }.onFailure {
+                        message = it.message ?: "Could not search Modrinth"
+                    }
+                    searching = false
+                }
+            },
+            enabled = !searching,
+            modifier = Modifier.padding(top = 10.dp)
+        ) { Text(if (searching) "Searching…" else "Search Modrinth") }
+
+        message?.let {
+            Text(it, color = LocalGlassPalette.current.muted, fontSize = 12.sp,
+                modifier = Modifier.padding(top = 8.dp))
+        }
+        results.forEach { project ->
+            GlassPanel(accent, glassStrength, Modifier.fillMaxWidth().padding(top = 9.dp)) {
+                Text(project.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text("by ${project.author} · ${project.downloads} downloads",
+                    color = accent, fontSize = 10.sp, modifier = Modifier.padding(top = 3.dp))
+                Text(project.description, color = LocalGlassPalette.current.muted,
+                    fontSize = 11.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 5.dp))
+                TextButton(
+                    onClick = {
+                        scope.launch {
+                            loading = true
+                            message = "Finding a compatible version of ${project.title}…"
+                            runCatching {
+                                val versions = ModrinthRepository.versions(project.id, gameVersion, loader)
+                                val selected = versions.firstOrNull()
+                                    ?: error("No compatible file is available for $gameVersion and $loader")
+                                val file = selected.files.firstOrNull { it.primary } ?: selected.files.first()
+                                val saved = ModrinthRepository.installFile(context, file)
+                                installed = ModrinthRepository.installedMods(context)
+                                "Installed ${project.title} (${selected.versionNumber}) as ${saved.name}. Required dependencies: ${selected.requiredProjectIds.size}. Check dependencies before launching."
+                            }.onSuccess { message = it }.onFailure {
+                                message = "Install failed: ${it.message ?: "unknown error"}"
+                            }
+                            loading = false
+                        }
+                    },
+                    enabled = !loading
+                ) { Text(if (loading) "Working…" else "Install mod") }
+            }
+        }
+
+        Text("INSTALLED MOD FILES · ${installed.size}", color = LocalGlassPalette.current.label,
+            fontSize = 10.sp, letterSpacing = 1.3.sp,
+            modifier = Modifier.padding(top = 16.dp, bottom = 7.dp))
+        if (installed.isEmpty()) {
+            Text("No mods installed in the default profile yet.",
+                color = LocalGlassPalette.current.muted, fontSize = 12.sp)
+        } else {
+            installed.forEach { file ->
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(file.name, fontSize = 12.sp)
+                        Text("${(file.length() / 1024).coerceAtLeast(1)} KB",
+                            color = LocalGlassPalette.current.muted, fontSize = 10.sp)
+                    }
+                    TextButton(onClick = {
+                        if (ModrinthRepository.removeMod(context, file.name)) {
+                            installed = ModrinthRepository.installedMods(context)
+                            message = "Removed ${file.name}"
+                        }
+                    }) { Text("Remove") }
+                }
+            }
+        }
+        Text("Files are stored in the app's private default profile. Actual game loading is not enabled until the Java runtime and game installation pipeline are complete.",
+            color = LocalGlassPalette.current.muted, fontSize = 10.sp, lineHeight = 15.sp,
+            modifier = Modifier.padding(top = 8.dp))
+    }
+}
+
 
 @Composable
 private fun DownloadsPage(accent: Color, glassStrength: Float) {
