@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.abetterminecraftlauncher"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.abetterminecraftlauncher"
@@ -50,7 +50,7 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
 
-    // Real captured-backdrop Glass: refraction, depth blur, tint and lighting.
+    // Captured-backdrop Glass with refraction, depth blur, tint and lighting.
     implementation("dev.chrisbanes.haze:haze:2.2.0")
     implementation("dev.chrisbanes.haze:haze-glass:2.2.0")
 
