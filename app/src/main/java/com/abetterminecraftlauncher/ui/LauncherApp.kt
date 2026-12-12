@@ -208,7 +208,7 @@ fun LauncherApp() {
     val glassPalette = if (glassAppearance == GlassAppearance.LIGHT) {
         GlassPalette(true, Color(0xFF182235), Color(0xFF526078), Color(0xFF63718A), Color.White)
     } else {
-        GlassPalette(false, Color(0xFFF4F7FF), Color(0xFFB8C4D8), Color(0xFFA9B8D3), Color.White)
+        GlassPalette(false, Color(0xFFF4F7FF), LocalGlassPalette.current.muted, LocalGlassPalette.current.label, Color.White)
     }
 
     CompositionLocalProvider(
@@ -471,8 +471,8 @@ private fun TopBar(accent: Color) {
         }
         Surface(
             shape = CircleShape,
-            color = Color.White.copy(alpha = 0.08f),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.13f))
+            color = LocalGlassPalette.current.edge.copy(alpha = if (LocalGlassPalette.current.isLight) 0.34f else 0.08f),
+            border = BorderStroke(1.dp, LocalGlassPalette.current.edge.copy(alpha = if (LocalGlassPalette.current.isLight) 0.72f else 0.13f))
         ) {
             Text("PREVIEW", modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp), fontSize = 9.sp, letterSpacing = 1.sp, color = accent)
         }
@@ -490,7 +490,7 @@ private fun HomePage(
     onOpenJava: () -> Unit
 ) {
     Column(Modifier.fillMaxSize()) {
-        Text("YOUR GAME SPACE", color = Color(0xFFA9B8D3), fontSize = 10.sp, letterSpacing = 2.sp)
+        Text("YOUR GAME SPACE", color = LocalGlassPalette.current.label, fontSize = 10.sp, letterSpacing = 2.sp)
         Text("Welcome back", fontSize = 29.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 5.dp))
         Text("Your Minecraft hub, arranged your way.", color = LocalGlassPalette.current.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp, bottom = 18.dp))
         GlassPanel(accent, glassStrength, Modifier.fillMaxWidth()) {
@@ -606,27 +606,27 @@ private fun DashboardWidget(
         when (widget.kind) {
             WidgetKind.GAME_STATUS -> {
                 Text(latestRelease?.let { "Java $it" } ?: "Java Edition", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                Text(catalogStatus, fontSize = 10.sp, color = Color(0xFFB8C4D8))
+                Text(catalogStatus, fontSize = 10.sp, color = LocalGlassPalette.current.muted)
             }
             WidgetKind.PERFORMANCE -> {
                 Text("$availableMiB MiB available", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                Text("of $totalMiB MiB system memory", fontSize = 10.sp, color = Color(0xFFB8C4D8))
+                Text("of $totalMiB MiB system memory", fontSize = 10.sp, color = LocalGlassPalette.current.muted)
             }
             WidgetKind.DOWNLOADS -> {
                 Text("No downloads", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                Text("Your queue is clear", fontSize = 10.sp, color = Color(0xFFB8C4D8))
+                Text("Your queue is clear", fontSize = 10.sp, color = LocalGlassPalette.current.muted)
             }
             WidgetKind.ACCOUNT -> {
                 Text("Not signed in", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                Text("Microsoft sign-in planned", fontSize = 10.sp, color = Color(0xFFB8C4D8))
+                Text("Microsoft sign-in planned", fontSize = 10.sp, color = LocalGlassPalette.current.muted)
             }
             WidgetKind.SERVER_LIST -> {
                 Text("No favourites yet", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                Text("Add servers in a future update", fontSize = 10.sp, color = Color(0xFFB8C4D8))
+                Text("Add servers in a future update", fontSize = 10.sp, color = LocalGlassPalette.current.muted)
             }
             WidgetKind.NEWS -> {
                 Text("Coming soon", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                Text("Launcher announcements", fontSize = 10.sp, color = Color(0xFFB8C4D8))
+                Text("Launcher announcements", fontSize = 10.sp, color = LocalGlassPalette.current.muted)
             }
             WidgetKind.CUSTOM_NOTE -> {
                 Text(
@@ -638,7 +638,7 @@ private fun DashboardWidget(
                 Text(
                     widget.customBody?.takeIf { it.isNotBlank() } ?: "Edit this widget in Widget Studio.",
                     fontSize = 10.sp,
-                    color = Color(0xFFB8C4D8),
+                    color = LocalGlassPalette.current.muted,
                     maxLines = 2
                 )
             }
@@ -705,7 +705,7 @@ private fun EditionPage(
             letterSpacing = 2.sp
         )
         Text(title, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 5.dp))
-        Text(subtitle, color = Color(0xFFB0BCD0), fontSize = 13.sp, modifier = Modifier.padding(top = 5.dp, bottom = 18.dp))
+        Text(subtitle, color = LocalGlassPalette.current.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 5.dp, bottom = 18.dp))
 
         if (isBedrock) {
             GlassPanel(accent, glassStrength, Modifier.fillMaxWidth()) {
@@ -722,7 +722,7 @@ private fun EditionPage(
                     } else {
                         "Install Minecraft from the official store on this device. This launcher does not bundle or redistribute the game."
                     },
-                    color = Color(0xFFB8C4D8),
+                    color = LocalGlassPalette.current.muted,
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
                     modifier = Modifier.padding(top = 7.dp)
@@ -762,13 +762,13 @@ private fun EditionPage(
                     )
                     latestRelease != null -> Text(
                         "Snapshot: ${latestSnapshot ?: "Unknown"} · ${versionCount} versions indexed and validated by Rust",
-                        color = Color(0xFFB8C4D8),
+                        color = LocalGlassPalette.current.muted,
                         fontSize = 12.sp,
                         modifier = Modifier.padding(top = 7.dp)
                     )
                     else -> Text(
                         "The launcher fetches the public Mojang manifest and validates its version IDs, URLs and checksums through the Rust core.",
-                        color = Color(0xFFB8C4D8),
+                        color = LocalGlassPalette.current.muted,
                         fontSize = 12.sp,
                         lineHeight = 18.sp,
                         modifier = Modifier.padding(top = 7.dp)
@@ -793,7 +793,7 @@ private fun EditionPage(
             if (versions.isNotEmpty()) {
                 Text(
                     "AVAILABLE VERSIONS",
-                    color = Color(0xFFA9B8D3),
+                    color = LocalGlassPalette.current.label,
                     fontSize = 10.sp,
                     letterSpacing = 1.5.sp,
                     modifier = Modifier.padding(top = 17.dp, bottom = 9.dp)
@@ -854,7 +854,7 @@ private fun EditionPage(
                 Text(
                     "Version catalog and metadata verification are available. Game installation, Microsoft entitlement and a tested Android Java runtime are still required before launching Java Edition.",
                     fontSize = 12.sp,
-                    color = Color(0xFFB8C4D8),
+                    color = LocalGlassPalette.current.muted,
                     lineHeight = 18.sp,
                     modifier = Modifier.padding(top = 8.dp)
                 )
@@ -899,7 +899,7 @@ private fun DownloadsPage(accent: Color, glassStrength: Float) {
             Text(
                 "These are official version JSON files saved after SHA-1 verification. Client JARs, libraries and game assets are not downloaded until the account and game-installation pipeline is implemented.",
                 fontSize = 12.sp,
-                color = Color(0xFFB8C4D8),
+                color = LocalGlassPalette.current.muted,
                 lineHeight = 18.sp,
                 modifier = Modifier.padding(top = 5.dp)
             )
@@ -911,7 +911,7 @@ private fun DownloadsPage(accent: Color, glassStrength: Float) {
                 Text(
                     "Open Java Edition and select Get metadata next to a version.",
                     fontSize = 12.sp,
-                    color = Color(0xFFB8C4D8),
+                    color = LocalGlassPalette.current.muted,
                     modifier = Modifier.padding(top = 5.dp)
                 )
             }
@@ -926,7 +926,7 @@ private fun DownloadsPage(accent: Color, glassStrength: Float) {
                         Text(
                             "${(file.length() / 1024f).toInt()} KB · verified metadata",
                             fontSize = 11.sp,
-                            color = Color(0xFFB8C4D8),
+                            color = LocalGlassPalette.current.muted,
                             modifier = Modifier.padding(top = 5.dp)
                         )
                     }
@@ -1007,12 +1007,12 @@ private fun WidgetsPage(
     Column(Modifier.fillMaxSize()) {
         Text("MAKE IT YOURS", color = accent, fontSize = 10.sp, letterSpacing = 2.sp)
         Text("Widget studio", fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 5.dp))
-        Text("Hold and drag a widget to reorder it. Resize or remove it below.", color = Color(0xFFB0BCD0), fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp, bottom = 14.dp))
+        Text("Hold and drag a widget to reorder it. Resize or remove it below.", color = LocalGlassPalette.current.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp, bottom = 14.dp))
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text("YOUR DASHBOARD", color = Color(0xFFA9B8D3), fontSize = 10.sp, letterSpacing = 1.5.sp)
+            Text("YOUR DASHBOARD", color = LocalGlassPalette.current.label, fontSize = 10.sp, letterSpacing = 1.5.sp)
             widgets.forEachIndexed { index, widget ->
                 var dragOffset by remember(widget.id) { mutableFloatStateOf(0f) }
                 GlassPanel(
@@ -1051,7 +1051,7 @@ private fun WidgetsPage(
                         Icon(Icons.Filled.DragHandle, contentDescription = "Hold to drag", tint = accent)
                         Column(Modifier.weight(1f).padding(start = 8.dp)) {
                             Text(widget.kind.title, fontWeight = FontWeight.SemiBold)
-                            Text(if (widget.wide) "Wide layout" else "Compact layout", color = Color(0xFFB8C4D8), fontSize = 11.sp)
+                            Text(if (widget.wide) "Wide layout" else "Compact layout", color = LocalGlassPalette.current.muted, fontSize = 11.sp)
                         }
                         IconButton(
                             onClick = {
@@ -1110,7 +1110,7 @@ private fun WidgetsPage(
                     if (widget.kind == WidgetKind.CUSTOM_NOTE) {
                         Text(
                             widget.customBody?.ifBlank { "No text added yet" } ?: "No text added yet",
-                            color = Color(0xFFB8C4D8),
+                            color = LocalGlassPalette.current.muted,
                             fontSize = 11.sp,
                             maxLines = 2,
                             modifier = Modifier.padding(top = 6.dp)
@@ -1118,13 +1118,13 @@ private fun WidgetsPage(
                     }
                 }
             }
-            Text("WIDGET GALLERY", color = Color(0xFFA9B8D3), fontSize = 10.sp, letterSpacing = 1.5.sp, modifier = Modifier.padding(top = 8.dp))
+            Text("WIDGET GALLERY", color = LocalGlassPalette.current.label, fontSize = 10.sp, letterSpacing = 1.5.sp, modifier = Modifier.padding(top = 8.dp))
             WidgetKind.entries.forEach { kind ->
                 GlassPanel(accent, glassStrength, Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(kind.title, fontWeight = FontWeight.SemiBold)
-                            Text(kind.description, color = Color(0xFFB8C4D8), fontSize = 11.sp)
+                            Text(kind.description, color = LocalGlassPalette.current.muted, fontSize = 11.sp)
                         }
                         IconButton(onClick = {
                             onWidgetsChanged(widgets + LauncherWidget(UUID.randomUUID().toString(), kind))
@@ -1203,7 +1203,7 @@ private fun SettingsPage(
             }
             Text(
                 "Your selected image stays on this device. Large images are downsampled for memory use.",
-                color = Color(0xFFB8C4D8),
+                color = LocalGlassPalette.current.muted,
                 fontSize = 11.sp,
                 modifier = Modifier.padding(top = 5.dp)
             )
@@ -1227,7 +1227,7 @@ private fun SettingsPage(
                 valueRange = 0.15f..1f,
                 modifier = Modifier.padding(top = 5.dp)
             )
-            Text("Controls the optical response, refraction strength and accent tint of Glass surfaces.", color = Color(0xFFB8C4D8), fontSize = 11.sp)
+            Text("Controls the optical response, refraction strength and accent tint of Glass surfaces.", color = LocalGlassPalette.current.muted, fontSize = 11.sp)
         }
         GlassPanel(accent, glassStrength, Modifier.fillMaxWidth().padding(top = 12.dp)) {
             Text("GLASS RENDERER", color = accent, fontSize = 10.sp, letterSpacing = 1.5.sp)
@@ -1240,7 +1240,7 @@ private fun SettingsPage(
             )
             Text(
                 GlassRuntimeSupport.renderingDescription(),
-                color = Color(0xFFB8C4D8),
+                color = LocalGlassPalette.current.muted,
                 fontSize = 11.sp,
                 lineHeight = 17.sp,
                 modifier = Modifier.padding(top = 5.dp)
@@ -1261,7 +1261,7 @@ private fun SettingsPage(
             )
             Text(
                 "Available system memory: ${memoryStats.first} MiB",
-                color = Color(0xFFB8C4D8),
+                color = LocalGlassPalette.current.muted,
                 fontSize = 11.sp
             )
             Text(
@@ -1277,7 +1277,7 @@ private fun SettingsPage(
             )
             Text(
                 "Saved for the future Java launch configuration. It does not start or allocate a game runtime yet.",
-                color = Color(0xFFB8C4D8),
+                color = LocalGlassPalette.current.muted,
                 fontSize = 10.sp,
                 lineHeight = 15.sp,
                 modifier = Modifier.padding(top = 5.dp)
@@ -1286,7 +1286,7 @@ private fun SettingsPage(
         GlassPanel(accent, glassStrength, Modifier.fillMaxWidth().padding(top = 12.dp)) {
             Text("RUST NATIVE CORE", color = accent, fontSize = 10.sp, letterSpacing = 1.5.sp)
             Text(NativeBridge.statusLine(), modifier = Modifier.padding(top = 8.dp), fontSize = 13.sp)
-            Text(NativeBridge.capabilitiesLine(), color = Color(0xFFB8C4D8), fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp))
+            Text(NativeBridge.capabilitiesLine(), color = LocalGlassPalette.current.muted, fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp))
         }
         Spacer(Modifier.height(18.dp))
     }
