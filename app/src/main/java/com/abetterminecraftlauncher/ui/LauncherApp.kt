@@ -95,6 +95,8 @@ import com.abetterminecraftlauncher.data.ModrinthRepository
 import com.abetterminecraftlauncher.data.ModrinthProject
 import com.abetterminecraftlauncher.data.ModrinthPackRepository
 import com.abetterminecraftlauncher.data.ModrinthPackProject
+import com.abetterminecraftlauncher.data.MicrosoftAccountRepository
+import com.abetterminecraftlauncher.data.MicrosoftDeviceCode
 import com.abetterminecraftlauncher.data.ProfileRepository
 import com.abetterminecraftlauncher.data.LauncherProfile
 import com.abetterminecraftlauncher.model.LauncherWidget
@@ -688,7 +690,13 @@ private fun EditionPage(
     var selectedProfile by remember { mutableStateOf(ProfileRepository.selected(context)) }
     var newProfileName by rememberSaveable { mutableStateOf("") }
     var profileMessage by remember { mutableStateOf<String?>(null) }
-
+    var microsoftClientId by rememberSaveable {
+        mutableStateOf(context.getSharedPreferences("launcher_auth_config", Context.MODE_PRIVATE).getString("microsoft_client_id", "") ?: "")
+    }
+    var microsoftAccount by remember { mutableStateOf(MicrosoftAccountRepository.savedAccount(context)) }
+    var deviceCode by remember { mutableStateOf<MicrosoftDeviceCode?>(null) }
+    var authBusy by remember { mutableStateOf(false) }
+    var authMessage by remember { mutableStateOf<String?>(null) }
 
     var manifestLoading by remember(isBedrock) { mutableStateOf(!isBedrock) }
     var latestRelease by remember(isBedrock) { mutableStateOf<String?>(null) }
@@ -770,6 +778,119 @@ private fun EditionPage(
                 }
             }
         } else {
+            GlassPanel(accent, glassStrength, Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+                Text("MICROSOFT ACCOUNT", color = accent, fontSize = 10.sp, letterSpacing = 1.5.sp)
+                Text(
+                    microsoftAccount?.username ?: "Not signed in",
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+                Text(
+                    if (microsoftAccount != null) "Minecraft Java entitlement verified · account tokens protected with Android Keystore"
+                    else "Sign in with Microsoft device code. Your password is entered only on Microsoft's official page.",
+                    color = LocalGlassPalette.current.muted,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.padding(top = 6.dp, bottom = 10.dp)
+                )
+                OutlinedTextField(
+                    value = microsoftClientId,
+                    onValueChange = { microsoftClientId = it.trim().take(64) },
+                    label = { Text("Microsoft app client ID") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !authBusy
+                )
+                Text(
+                    "Requires your own Microsoft Entra app registration configured as a public client with device-code flow enabled.",
+                    color = LocalGlassPalette.current.muted,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp,
+                    modifier = Modifier.padding(top = 5.dp)
+                )
+                Button(
+                    onClick = {
+                        context.getSharedPreferences("launcher_auth_config", Context.MODE_PRIVATE)
+                            .edit().putString("microsoft_client_id", microsoftClientId).apply()
+                        scope.launch {
+                            authBusy = true
+                            authMessage = "Contacting Microsoft…"
+                            runCatching {
+                                val code = withContext(Dispatchers.IO) {
+                                    MicrosoftAccountRepository.beginDeviceLogin(microsoftClientId)
+                                }
+                                deviceCode = code
+                                authMessage = code.message
+                                withContext(Dispatchers.IO) {
+                                    MicrosoftAccountRepository.completeDeviceLogin(
+                                        context,
+                                        microsoftClientId,
+                                        code.deviceCode,
+                                        code.expiresInSeconds,
+                                        onWaiting = { authMessage = "Waiting for Microsoft approval…" }
+                                    )
+                                }
+                            }.onSuccess { account ->
+                                microsoftAccount = account
+                                deviceCode = null
+                                authMessage = "Signed in as ${account.username}. Minecraft Java ownership verified."
+                            }.onFailure { error ->
+                                authMessage = error.message ?: "Microsoft sign-in failed"
+                                deviceCode = null
+                            }
+                            authBusy = false
+                        }
+                    },
+                    enabled = !authBusy && microsoftClientId.isNotBlank(),
+                    modifier = Modifier.padding(top = 10.dp)
+                ) {
+                    Text(if (authBusy) "Waiting for sign-in…" else if (microsoftAccount == null) "Sign in with Microsoft" else "Sign in with another account")
+                }
+                if (microsoftAccount != null) {
+                    TextButton(onClick = {
+                        MicrosoftAccountRepository.signOut(context)
+                        microsoftAccount = null
+                        authMessage = "Signed out"
+                    }) { Text("Sign out") }
+                }
+                authMessage?.let {
+                    Text(it, color = LocalGlassPalette.current.muted, fontSize = 11.sp,
+                        lineHeight = 16.sp, modifier = Modifier.padding(top = 6.dp))
+                }
+            }
+
+            deviceCode?.let { code ->
+                AlertDialog(
+                    onDismissRequest = { },
+                    title = { Text("Approve Microsoft sign-in") },
+                    text = {
+                        Column {
+                            Text("Open the official Microsoft device login page and enter this code:")
+                            Text(code.userCode, fontSize = 25.sp, fontWeight = FontWeight.Bold,
+                                color = accent, modifier = Modifier.padding(vertical = 12.dp))
+                            Text(code.verificationUri, color = LocalGlassPalette.current.muted)
+                            Text("Keep this window open while you approve the sign-in.",
+                                color = LocalGlassPalette.current.muted, fontSize = 12.sp)
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(code.verificationUri)))
+                            }
+                        }) { Text("Open Microsoft") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = {
+                            deviceCode = null
+                            authBusy = false
+                            authMessage = "Sign-in cancelled. Start again when ready."
+                        }) { Text("Close") }
+                    }
+                )
+            }
+
             GlassPanel(accent, glassStrength, Modifier.fillMaxWidth()) {
                 Text("MOJANG VERSION MANIFEST", color = accent, fontSize = 10.sp, letterSpacing = 1.5.sp)
                 Text(
