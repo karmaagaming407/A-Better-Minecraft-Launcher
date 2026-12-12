@@ -133,7 +133,7 @@ private data class GlassPalette(
 )
 
 private val LocalGlassPalette = staticCompositionLocalOf {
-    GlassPalette(false, Color(0xFFF4F7FF), LocalGlassPalette.current.muted, LocalGlassPalette.current.label, Color.White)
+    GlassPalette(false, Color(0xFFF4F7FF), Color(0xFFB8C4D8), Color(0xFFA9B8D3), Color.White)
 }
 
 private val accentChoices = listOf(
