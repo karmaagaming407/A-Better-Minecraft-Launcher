@@ -1,0 +1,71 @@
+package com.abetterminecraftlauncher.storage
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import com.abetterminecraftlauncher.model.LauncherWidget
+import com.abetterminecraftlauncher.model.WidgetKind
+import com.abetterminecraftlauncher.model.defaultWidgets
+
+/**
+ * Small private preference store for user-owned launcher appearance and layout.
+ * The payload is local to this app and contains no account credentials.
+ */
+object LauncherPreferences {
+    private const val FILE_NAME = "abml_launcher_preferences"
+    private const val KEY_WIDGETS = "dashboard_widgets"
+    private const val KEY_ACCENT = "accent_index"
+    private const val KEY_GLASS = "glass_strength"
+
+    private fun preferences(context: Context) =
+        context.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
+
+    fun loadWidgets(context: Context): List<LauncherWidget> {
+        val raw = preferences(context).getString(KEY_WIDGETS, null) ?: return defaultWidgets()
+        return runCatching {
+            val array = JSONArray(raw)
+            buildList {
+                for (index in 0 until array.length()) {
+                    val item = array.getJSONObject(index)
+                    val id = item.optString("id").takeIf(String::isNotBlank) ?: continue
+                    val kindName = item.optString("kind")
+                    val kind = WidgetKind.entries.firstOrNull { it.name == kindName } ?: continue
+                    add(
+                        LauncherWidget(
+                            id = id,
+                            kind = kind,
+                            wide = item.optBoolean("wide", false)
+                        )
+                    )
+                }
+            }.ifEmpty { defaultWidgets() }
+        }.getOrElse { defaultWidgets() }
+    }
+
+    fun saveWidgets(context: Context, widgets: List<LauncherWidget>) {
+        val array = JSONArray()
+        widgets.forEach { widget ->
+            array.put(
+                JSONObject()
+                    .put("id", widget.id)
+                    .put("kind", widget.kind.name)
+                    .put("wide", widget.wide)
+            )
+        }
+        preferences(context).edit().putString(KEY_WIDGETS, array.toString()).apply()
+    }
+
+    fun loadAccentIndex(context: Context): Int =
+        preferences(context).getInt(KEY_ACCENT, 0).coerceIn(0, 4)
+
+    fun saveAccentIndex(context: Context, index: Int) {
+        preferences(context).edit().putInt(KEY_ACCENT, index.coerceIn(0, 4)).apply()
+    }
+
+    fun loadGlassStrength(context: Context): Float =
+        preferences(context).getFloat(KEY_GLASS, 0.78f).coerceIn(0.15f, 1f)
+
+    fun saveGlassStrength(context: Context, strength: Float) {
+        preferences(context).edit().putFloat(KEY_GLASS, strength.coerceIn(0.15f, 1f)).apply()
+    }
+}
