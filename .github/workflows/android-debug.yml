@@ -43,8 +43,9 @@ jobs:
         run: cargo test --manifest-path rust/Cargo.toml
 
       - name: Build Rust core for Android
+        working-directory: rust
         run: |
-          cargo ndk -p 33 -t arm64-v8a -t x86_64 -o app/src/main/jniLibs build --manifest-path rust/Cargo.toml -p launcher-core --release
+          cargo ndk -p 33 -t arm64-v8a -t x86_64 -o ../app/src/main/jniLibs build -p launcher-core --release
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
