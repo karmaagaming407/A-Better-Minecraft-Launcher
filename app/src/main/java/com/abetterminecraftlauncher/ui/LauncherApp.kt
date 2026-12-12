@@ -71,6 +71,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.abetterminecraftlauncher.bridge.NativeBridge
+import com.abetterminecraftlauncher.data.MojangVersionRepository
 import com.abetterminecraftlauncher.model.LauncherWidget
 import com.abetterminecraftlauncher.model.WidgetKind
 import com.abetterminecraftlauncher.model.defaultWidgets
@@ -82,6 +83,8 @@ import dev.chrisbanes.haze.glass.GlassStyle
 import dev.chrisbanes.haze.glass.hazeGlass
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 private enum class LauncherPage(val label: String, val icon: ImageVector) {
@@ -186,7 +189,8 @@ fun LauncherApp() {
                             title = "Java Edition",
                             subtitle = "Your Java instances, versions and modded profiles.",
                             accent = accent,
-                            glassStrength = glassStrength
+                            glassStrength = glassStrength,
+                            isBedrock = false
                         )
                         LauncherPage.BEDROCK -> EditionPage(
                             title = "Bedrock Edition",
@@ -405,25 +409,139 @@ private fun DashboardWidget(widget: LauncherWidget, accent: Color, glassStrength
 }
 
 @Composable
-private fun EditionPage(title: String, subtitle: String, accent: Color, glassStrength: Float) {
+private fun EditionPage(
+    title: String,
+    subtitle: String,
+    accent: Color,
+    glassStrength: Float,
+    isBedrock: Boolean
+) {
+    val context = LocalContext.current
+    val bedrockIntent = remember(context, isBedrock) {
+        if (isBedrock) context.packageManager.getLaunchIntentForPackage("com.mojang.minecraftpe") else null
+    }
+    var manifestLoading by remember(isBedrock) { mutableStateOf(!isBedrock) }
+    var latestRelease by remember(isBedrock) { mutableStateOf<String?>(null) }
+    var latestSnapshot by remember(isBedrock) { mutableStateOf<String?>(null) }
+    var versionCount by remember(isBedrock) { mutableIntStateOf(0) }
+    var manifestError by remember(isBedrock) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(isBedrock) {
+        if (!isBedrock) {
+            manifestLoading = true
+            val result = withContext(Dispatchers.IO) {
+                runCatching { MojangVersionRepository.fetchLatest() }
+            }
+            result.onSuccess { summary ->
+                latestRelease = summary.latestRelease
+                latestSnapshot = summary.latestSnapshot
+                versionCount = summary.versionCount
+                manifestError = null
+            }.onFailure { error ->
+                manifestError = error.message ?: "Could not load Mojang version data"
+            }
+            manifestLoading = false
+        }
+    }
+
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Text("GAME EDITION", color = accent, fontSize = 10.sp, letterSpacing = 2.sp)
+        Text(
+            if (isBedrock) "OFFICIAL APP INTEGRATION" else "OFFICIAL VERSION DATA",
+            color = accent,
+            fontSize = 10.sp,
+            letterSpacing = 2.sp
+        )
         Text(title, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 5.dp))
         Text(subtitle, color = Color(0xFFB0BCD0), fontSize = 13.sp, modifier = Modifier.padding(top = 5.dp, bottom = 18.dp))
-        GlassPanel(accent, glassStrength, Modifier.fillMaxWidth()) {
-            Text("INSTALLATION", color = accent, fontSize = 10.sp, letterSpacing = 1.5.sp)
-            Text("Not connected", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
-            Text(
-                "This page is the interface foundation. Version discovery, installation detection and game execution will be added in later milestones.",
-                color = Color(0xFFB8C4D8), fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 7.dp)
-            )
-            Button(onClick = {}, enabled = false, modifier = Modifier.padding(top = 15.dp)) {
-                Text("Game engine not ready")
+
+        if (isBedrock) {
+            GlassPanel(accent, glassStrength, Modifier.fillMaxWidth()) {
+                Text("BEDROCK INSTALLATION", color = accent, fontSize = 10.sp, letterSpacing = 1.5.sp)
+                Text(
+                    if (bedrockIntent != null) "Official app detected" else "Bedrock not detected",
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+                Text(
+                    if (bedrockIntent != null) {
+                        "Your installed Minecraft Bedrock app was found. The launcher can open your own official installation."
+                    } else {
+                        "Install Minecraft from the official store on this device. This launcher does not bundle or redistribute the game."
+                    },
+                    color = Color(0xFFB8C4D8),
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.padding(top = 7.dp)
+                )
+                Button(
+                    onClick = {
+                        bedrockIntent?.let { context.startActivity(it) }
+                    },
+                    enabled = bedrockIntent != null,
+                    modifier = Modifier.padding(top = 15.dp)
+                ) {
+                    Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Open Minecraft Bedrock")
+                }
+            }
+        } else {
+            GlassPanel(accent, glassStrength, Modifier.fillMaxWidth()) {
+                Text("MOJANG VERSION MANIFEST", color = accent, fontSize = 10.sp, letterSpacing = 1.5.sp)
+                Text(
+                    when {
+                        manifestLoading -> "Checking official version data…"
+                        manifestError != null -> "Version data unavailable"
+                        latestRelease != null -> "Latest release $latestRelease"
+                        else -> "Version data not loaded"
+                    },
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+                when {
+                    manifestError != null -> Text(
+                        manifestError.orEmpty(),
+                        color = Color(0xFFFFB0B0),
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 7.dp)
+                    )
+                    latestRelease != null -> Text(
+                        "Snapshot: ${latestSnapshot ?: "Unknown"} · ${versionCount} versions indexed",
+                        color = Color(0xFFB8C4D8),
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 7.dp)
+                    )
+                    else -> Text(
+                        "The launcher fetches the public Mojang manifest and validates it through the Rust core.",
+                        color = Color(0xFFB8C4D8),
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                        modifier = Modifier.padding(top = 7.dp)
+                    )
+                }
+                Button(
+                    onClick = {},
+                    enabled = false,
+                    modifier = Modifier.padding(top = 15.dp)
+                ) {
+                    Text("Java runtime not installed yet")
+                }
             }
         }
+
         GlassPanel(accent, glassStrength, Modifier.fillMaxWidth().padding(top = 12.dp)) {
-            Text("PLANNED HERE", color = accent, fontSize = 10.sp, letterSpacing = 1.5.sp)
-            Text("Profiles · Versions · Mod loaders · Runtime settings", fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
+            Text("NEXT ENGINE MODULES", color = accent, fontSize = 10.sp, letterSpacing = 1.5.sp)
+            Text(
+                if (isBedrock) {
+                    "World selection · Supported file access · Session handoff"
+                } else {
+                    "Runtime installation · Asset downloads · JVM · Graphics and input"
+                },
+                fontSize = 14.sp,
+                modifier = Modifier.padding(top = 8.dp)
+            )
         }
     }
 }

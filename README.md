@@ -19,7 +19,10 @@ An Android Minecraft launcher project built around a customizable **Liquid Glass
 - Rust workspace and Android `.so` library
 - cargo-ndk cross-compilation for `arm64-v8a` and `x86_64`
 - JNI bridge loaded by Kotlin at runtime
-- Initial Rust domain models and validation for game editions, version IDs and memory budgets
+- Rust parsing and validation of Mojang's public version manifest
+- Rust download plan/path validation, instance catalogue and Java heap argument planner
+- Kotlin network client fetches the public Mojang version index and passes it to Rust for validation
+- Bedrock page detects and opens the user's installed official Minecraft app
 
 ## Important status
 
@@ -27,9 +30,9 @@ This is a working launcher shell and native-core foundation, **not yet a finishe
 
 The following are not implemented yet:
 - Microsoft account authentication and secure token storage
-- Java runtime installation, Minecraft version/asset downloads and actual Java game execution
+- Java runtime installation, verified Minecraft asset downloads and actual Java game execution
 - Graphics, sound, touch and controller integration for Java Edition
-- Bedrock installation detection and supported integration with the user's own official Bedrock app
+- Bedrock world selection and deeper supported integration beyond opening the official installed app
 - Full mod/resource-pack/shader management
 - Server management, live FPS/RAM monitoring and game-session controls
 
@@ -37,7 +40,7 @@ The Play control remains disabled until a supported game runtime is available. T
 
 ## Genuine Glass rendering
 
-The UI uses [Haze 2.2.0](https://github.com/chrisbanes/haze), including its `haze-glass` module. The background is captured as a Glass source and the panels sample it through the Glass renderer. The styles configure refraction, depth blur, tint, specular lighting and edge response.
+The UI uses [Haze 2.2.0](https://github.com/chrisbanes/haze), including its `haze-glass` module. Panels use the window-backdrop input with a captured-source fallback. The styles configure refraction, depth blur, tint, specular lighting, chromatic dispersion and edge response. The experimental Android native backdrop path is enabled before Compose attaches the surfaces.
 
 The app currently requires **Android 13 / API 33 or newer**. Android's `RuntimeShader` API used by modern GPU shader effects was introduced in API 33. Haze can simplify rendering on unsupported hardware or rendering paths, so the final visual quality still needs checking on physical devices.
 
@@ -48,7 +51,7 @@ This is not Apple's private iOS implementation and does not promise pixel-for-pi
 - Android Studio with Android Gradle Plugin 9.4.0 support
 - JDK 17
 - Android SDK Platform 37
-- Android NDK 27.2.12479018
+- Android NDK 27.3.13750724 (or a matching NDK installed in the SDK)
 - Rust stable toolchain
 - `cargo-ndk` (the PowerShell script installs it if missing)
 
@@ -76,7 +79,7 @@ The debug APK is written to:
 ```bash
 rustup target add aarch64-linux-android x86_64-linux-android
 cargo install cargo-ndk --locked
-cargo ndk -p 33 -t arm64-v8a -t x86_64 -o app/src/main/jniLibs build --manifest-path rust/Cargo.toml -p launcher-core --release
+cd rust && cargo ndk -p 33 -t arm64-v8a -t x86_64 -o ../app/src/main/jniLibs build -p launcher-core --release
 ./gradlew :app:testDebugUnitTest :app:assembleDebug
 ```
 
