@@ -48,6 +48,9 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -589,6 +592,20 @@ private fun DashboardWidget(
                 Text("Coming soon", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 Text("Launcher announcements", fontSize = 10.sp, color = Color(0xFFB8C4D8))
             }
+            WidgetKind.CUSTOM_NOTE -> {
+                Text(
+                    widget.customTitle?.takeIf { it.isNotBlank() } ?: "Your note",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
+                Text(
+                    widget.customBody?.takeIf { it.isNotBlank() } ?: "Edit this widget in Widget Studio.",
+                    fontSize = 10.sp,
+                    color = Color(0xFFB8C4D8),
+                    maxLines = 2
+                )
+            }
         }
     }
 }
@@ -892,6 +909,61 @@ private fun WidgetsPage(
 ) {
     val density = LocalDensity.current
     val reorderDistance = with(density) { 118.dp.toPx() }
+    var editingWidgetId by rememberSaveable { mutableStateOf<String?>(null) }
+    var editTitle by rememberSaveable { mutableStateOf("") }
+    var editBody by rememberSaveable { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = { editingWidgetId = null },
+        title = { Text("Edit custom note") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = editTitle,
+                    onValueChange = { editTitle = it.take(50) },
+                    label = { Text("Widget title") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = editBody,
+                    onValueChange = { editBody = it.take(500) },
+                    label = { Text("Your text") },
+                    minLines = 3,
+                    maxLines = 5,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val id = editingWidgetId
+                    if (id != null) {
+                        onWidgetsChanged(
+                            widgets.map { widget ->
+                                if (widget.id == id) {
+                                    widget.copy(
+                                        customTitle = editTitle.trim().ifBlank { "Your note" },
+                                        customBody = editBody.trim()
+                                    )
+                                } else {
+                                    widget
+                                }
+                            }
+                        )
+                    }
+                    editingWidgetId = null
+                }
+            ) { Text("Save") }
+        },
+        dismissButton = {
+            TextButton(onClick = { editingWidgetId = null }) { Text("Cancel") }
+        },
+        containerColor = Color(0xFF151D2D),
+        titleContentColor = Color.White,
+        textContentColor = Color(0xFFD8E1F2)
+    )
 
     Column(Modifier.fillMaxSize()) {
         Text("MAKE IT YOURS", color = accent, fontSize = 10.sp, letterSpacing = 2.sp)
@@ -964,20 +1036,46 @@ private fun WidgetsPage(
                         ) { Icon(Icons.Filled.ArrowDownward, contentDescription = "Move down", tint = accent) }
                         IconButton(
                             onClick = {
+                                if (editingWidgetId == widget.id) editingWidgetId = null
                                 onWidgetsChanged(widgets.filterNot { it.id == widget.id })
                             }
                         ) { Icon(Icons.Filled.Delete, contentDescription = "Remove widget", tint = Color(0xFFFF9AAA)) }
                     }
-                    OutlinedButton(
-                        onClick = {
-                            onWidgetsChanged(widgets.map {
-                                if (it.id == widget.id) it.copy(wide = !it.wide) else it
-                            })
-                        },
-                        modifier = Modifier.padding(top = 5.dp),
-                        border = BorderStroke(1.dp, accent.copy(alpha = 0.4f))
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(if (widget.wide) "Make compact" else "Make wide")
+                        OutlinedButton(
+                            onClick = {
+                                onWidgetsChanged(widgets.map {
+                                    if (it.id == widget.id) it.copy(wide = !it.wide) else it
+                                })
+                            },
+                            border = BorderStroke(1.dp, accent.copy(alpha = 0.4f))
+                        ) {
+                            Text(if (widget.wide) "Make compact" else "Make wide")
+                        }
+                        if (widget.kind == WidgetKind.CUSTOM_NOTE) {
+                            OutlinedButton(
+                                onClick = {
+                                    editTitle = widget.customTitle.orEmpty()
+                                    editBody = widget.customBody.orEmpty()
+                                    editingWidgetId = widget.id
+                                },
+                                border = BorderStroke(1.dp, accent.copy(alpha = 0.4f))
+                            ) {
+                                Text("Edit content")
+                            }
+                        }
+                    }
+                    if (widget.kind == WidgetKind.CUSTOM_NOTE) {
+                        Text(
+                            widget.customBody?.ifBlank { "No text added yet" } ?: "No text added yet",
+                            color = Color(0xFFB8C4D8),
+                            fontSize = 11.sp,
+                            maxLines = 2,
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
                     }
                 }
             }
