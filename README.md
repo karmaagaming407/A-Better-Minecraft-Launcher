@@ -44,9 +44,9 @@ The Play control remains disabled until a supported game runtime is available. T
 
 The UI uses [Haze 2.2.0](https://github.com/chrisbanes/haze), including its `haze-glass` module. Panels use the window-backdrop input with a captured-source fallback. The styles configure refraction, depth blur, tint, specular lighting, chromatic dispersion and edge response. The experimental Android native backdrop path is enabled before Compose attaches the surfaces.
 
-The app currently requires **Android 13 / API 33 or newer**. Android's `RuntimeShader` API used by modern GPU shader effects was introduced in API 33. Haze can simplify rendering on unsupported hardware or rendering paths, so the final visual quality still needs checking on physical devices.
+The app currently requires **Android 13 / API 33 or newer**. The experimental Haze native window-backdrop renderer requires a hardware-accelerated window on Android 17 full SDK 37.2. The native path is enabled before Compose attaches the Glass surfaces. On earlier Android versions, Haze falls back to captured-source rendering; that fallback can simplify the material and omit true refraction/chromatic aberration. Check [the Glass renderer notes](docs/GLASS_RENDERING.md) for the exact behavior.
 
-This is not Apple's private iOS implementation and does not promise pixel-for-pixel iOS Liquid Glass parity. It is an actual source-backed, refraction-driven glass material rather than a static transparent tint.
+This is not Apple's private iOS implementation and does not promise pixel-for-pixel iOS Liquid Glass parity. It uses Haze's real Glass renderer and native backdrop path where supported, rather than a static transparent tint.
 
 ## Build requirements
 
