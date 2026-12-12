@@ -1,26 +1,30 @@
 # Roadmap
 
-## Phase 0 — Project foundation
+## Phase 0 — Android and native foundation
 
 - Android app skeleton and CI workflow
-- Liquid Glass-inspired visual language
-- Dashboard with widget gallery
-- Add/remove/reorder/compact/wide widget controls
-- Accent colour and glass-intensity controls
-- Rust workspace and optional JNI status bridge
+- Kotlin + Jetpack Compose dashboard
+- Haze 2.2.0 source-backed Liquid Glass renderer
+- Accent and Glass-strength settings
+- Widget gallery: add/remove, reorder, compact/wide layouts
+- Local persistence of widget and appearance preferences
+- Rust workspace and Android JNI bridge
+- Rust host tests and Android cross-compilation for ARM64 / x86_64
+- Debug APK produced by GitHub Actions
 
 ## Phase 1 — Device build and UI hardening
 
-- Produce and install a debug APK
+- Install the CI APK on the target Redmi device
+- Verify actual refraction and lighting on the phone GPU
 - Verify portrait and landscape layouts
 - Check touch targets, text scaling and accessibility contrast
-- Profile animation smoothness and memory use on mid-range devices
-- Persist dashboard layouts and appearance choices
-- Add automated tests for widget operations and preference restoration
+- Profile animation smoothness, GPU memory and device temperature
+- Add automated UI tests and widget persistence tests
+- Add free-form grid positioning, resize handles and multiple layouts
 
 ## Phase 2 — Launcher data model
 
-- Profile and instance models
+- Profile and instance models in Rust
 - Version metadata parsing and validation
 - Download queue with progress, pause/resume and retries
 - Checksum verification based on upstream metadata
