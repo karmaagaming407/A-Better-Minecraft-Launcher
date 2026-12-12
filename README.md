@@ -38,7 +38,7 @@ On Windows:
 On macOS/Linux:
 
 ```bash
-./gradlew :app:assembleDebug
+sh ./gradlew :app:assembleDebug
 ```
 
 The bootstrap scripts download Gradle 8.13 on first run if it is not already cached.
