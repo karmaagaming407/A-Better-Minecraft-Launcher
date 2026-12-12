@@ -977,13 +977,14 @@ private fun ModrinthModsSection(
                             loading = true
                             message = "Finding a compatible version of ${project.title}…"
                             runCatching {
-                                val versions = ModrinthRepository.versions(project.id, gameVersion, loader)
-                                val selected = versions.firstOrNull()
-                                    ?: error("No compatible file is available for $gameVersion and $loader")
-                                val file = selected.files.firstOrNull { it.primary } ?: selected.files.first()
-                                val saved = ModrinthRepository.installFile(context, file)
+                                val savedFiles = ModrinthRepository.installProject(
+                                    context = context,
+                                    projectId = project.id,
+                                    gameVersion = gameVersion,
+                                    loader = loader
+                                )
                                 installed = ModrinthRepository.installedMods(context)
-                                "Installed ${project.title} (${selected.versionNumber}) as ${saved.name}. Required dependencies: ${selected.requiredProjectIds.size}. Check dependencies before launching."
+                                "Installed ${project.title} and ${(savedFiles.size - 1).coerceAtLeast(0)} required dependencies."
                             }.onSuccess { message = it }.onFailure {
                                 message = "Install failed: ${it.message ?: "unknown error"}"
                             }
