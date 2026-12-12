@@ -6,13 +6,16 @@ enum class WidgetKind(val title: String, val description: String) {
     DOWNLOADS("Downloads", "Your recent downloads"),
     ACCOUNT("Account", "Your selected player profile"),
     SERVER_LIST("Servers", "Quick access to favourite servers"),
-    NEWS("What's new", "Launcher updates and announcements")
+    NEWS("What's new", "Launcher updates and announcements"),
+    CUSTOM_NOTE("Custom note", "Write your own title and text")
 }
 
 data class LauncherWidget(
     val id: String,
     val kind: WidgetKind,
-    val wide: Boolean = false
+    val wide: Boolean = false,
+    val customTitle: String? = null,
+    val customBody: String? = null
 )
 
 fun defaultWidgets() = listOf(
