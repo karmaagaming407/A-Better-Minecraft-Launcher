@@ -1076,7 +1076,7 @@ private fun GlassPanel(
             edgeSoftness(14.dp)
             shape(panelShape)
             chromaticAberrationStrength(0.12f)
-            rimHighlight(0.34f, 1.5.dp)
+            rimHighlight(0.34f, 1.5.dp, 0.72f)
             edgeOutline(Color.White.copy(alpha = 0.25f), 0.7.dp)
             // The Blur layer behind this surface supplies a real source blur
             // on older Android versions; avoid a second opaque fallback scrim.
