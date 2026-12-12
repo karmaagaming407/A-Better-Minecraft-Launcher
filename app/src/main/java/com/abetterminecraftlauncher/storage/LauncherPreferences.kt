@@ -38,7 +38,7 @@ object LauncherPreferences {
                         )
                     )
                 }
-            }.ifEmpty { defaultWidgets() }
+            }
         }.getOrElse { defaultWidgets() }
     }
 
