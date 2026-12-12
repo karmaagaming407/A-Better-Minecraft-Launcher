@@ -52,6 +52,7 @@ dependencies {
 
     // Captured-backdrop Glass with refraction, depth blur, tint and lighting.
     implementation("dev.chrisbanes.haze:haze:2.2.0")
+    implementation("dev.chrisbanes.haze:haze-blur:2.2.0")
     implementation("dev.chrisbanes.haze:haze-glass:2.2.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
