@@ -72,7 +72,8 @@ object MicrosoftAccountRepository {
         require(deviceCode.isNotBlank() && deviceCode.length <= 2048) { "Invalid device code" }
         val deadline = System.currentTimeMillis() + expiresInSeconds.coerceIn(60, 1800) * 1000
         var interval = intervalSeconds.coerceIn(2, 15)
-        val token = while (true) {
+        var token: JSONObject? = null
+        while (token == null) {
             if (System.currentTimeMillis() >= deadline) error("Microsoft device code expired. Start sign-in again.")
             delay(interval * 1000)
             val result = postFormAllowOAuthError(
@@ -84,7 +85,7 @@ object MicrosoftAccountRepository {
                 )
             )
             when (result.optString("error")) {
-                "" -> break result
+                "" -> token = result
                 "authorization_pending" -> onWaiting("Waiting for Microsoft approval…")
                 "slow_down" -> { interval = (interval + 5).coerceAtMost(30); onWaiting("Waiting for Microsoft approval…") }
                 "authorization_declined" -> error("Microsoft sign-in was declined")
@@ -92,9 +93,9 @@ object MicrosoftAccountRepository {
                 else -> error(result.optString("error_description", "Microsoft sign-in failed"))
             }
         }
-
-        val microsoftAccess = token.getString("access_token")
-        val refresh = token.optString("refresh_token")
+        val oauthToken = requireNotNull(token)
+        val microsoftAccess = oauthToken.getString("access_token")
+        val refresh = oauthToken.optString("refresh_token")
         require(refresh.isNotBlank()) { "Microsoft did not return a refresh token" }
 
         val xbl = postJson(
