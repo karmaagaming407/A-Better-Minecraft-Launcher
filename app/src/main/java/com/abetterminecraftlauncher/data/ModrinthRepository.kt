@@ -167,49 +167,50 @@ object ModrinthRepository {
     suspend fun installFile(context: Context, file: ModrinthFile, profileId: String = "default"): File = withContext(Dispatchers.IO) {
         require(file.url.startsWith("https://cdn.modrinth.com/")) { "Download host is not approved" }
         require(file.sha512.matches(Regex("[A-Fa-f0-9]{128}"))) { "Invalid SHA-512 checksum" }
+        require(file.filename.matches(Regex("[A-Za-z0-9._+ -]{1,180}\\.jar"))) { "Invalid mod filename" }
         val directory = File(ProfileRepository.directory(context, profileId), "mods")
         check(directory.exists() || directory.mkdirs()) { "Could not create mods directory" }
         val destination = File(directory, file.filename)
+        val temporary = File(directory, "${file.filename}.download")
+        val digest = MessageDigest.getInstance("SHA-512")
         val connection = (URL(file.url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15_000
             readTimeout = 30_000
             instanceFollowRedirects = false
             setRequestProperty("User-Agent", USER_AGENT)
         }
-        val bytes = try {
+        try {
             val status = connection.responseCode
             if (status !in 200..299) error("Modrinth CDN returned HTTP $status")
-            require(connection.contentLengthLong in 1..MAX_FILE_BYTES) { "Mod file is too large or has unknown size" }
+            val expected = connection.contentLengthLong
+            require(expected in 1..MAX_FILE_BYTES) { "Mod file is too large or has unknown size" }
             connection.inputStream.use { input ->
-                val output = java.io.ByteArrayOutputStream()
-                val buffer = ByteArray(16 * 1024)
-                var total = 0L
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    total += count
-                    require(total <= MAX_FILE_BYTES) { "Mod file exceeds the 250 MiB limit" }
-                    output.write(buffer, 0, count)
+                java.io.FileOutputStream(temporary).use { output ->
+                    val buffer = ByteArray(32 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        require(total <= MAX_FILE_BYTES && total <= expected) { "Mod file exceeds its declared size" }
+                        digest.update(buffer, 0, count)
+                        output.write(buffer, 0, count)
+                    }
+                    require(total == expected) { "Mod download was incomplete" }
+                    output.fd.sync()
                 }
-                output.toByteArray()
             }
-        } finally {
-            connection.disconnect()
-        }
-        val actual = MessageDigest.getInstance("SHA-512").digest(bytes)
-            .joinToString("") { "%02x".format(it) }
-        require(actual.equals(file.sha512, ignoreCase = true)) { "SHA-512 verification failed" }
-        val temporary = File(directory, "${file.filename}.download")
-        try {
-            temporary.outputStream().use { it.write(bytes); it.fd.sync() }
+            val actual = digest.digest().joinToString("") { "%02x".format(it) }
+            require(actual.equals(file.sha512, ignoreCase = true)) { "SHA-512 verification failed" }
             check(temporary.renameTo(destination) || run {
                 if (destination.exists()) destination.delete()
                 temporary.renameTo(destination)
             }) { "Could not save mod file" }
+            destination
         } finally {
+            connection.disconnect()
             if (temporary.exists()) temporary.delete()
         }
-        destination
     }
 
     fun installedMods(context: Context, profileId: String = "default"): List<File> =
