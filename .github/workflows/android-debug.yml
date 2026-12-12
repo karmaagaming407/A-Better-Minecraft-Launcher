@@ -26,7 +26,7 @@ jobs:
       - name: Set up Android SDK and NDK
         uses: android-actions/setup-android@v3
         with:
-          packages: platform-tools platforms;android-37.0 ndk;27.3.13750724
+          packages: platform-tools platforms;android-37.2-ext25 ndk;27.3.13750724
 
       - name: Configure Android NDK
         shell: bash

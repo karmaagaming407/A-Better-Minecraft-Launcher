@@ -19,7 +19,7 @@ This is not a flat alpha overlay. The panels consume pixels rendered behind them
 
 The app's minimum SDK is API 33. Android's `RuntimeShader` API was introduced in API 33, which is the minimum platform level needed by modern Android GPU shader paths.
 
-Haze's full native window-backdrop Glass path is experimental and requires a hardware-accelerated window on Android 17 with the full SDK 37.2 release, plus the feature flag enabled before attachment. The flag only makes the native renderer eligible; the library still checks runtime support.
+Haze's full native window-backdrop Glass path is experimental and requires a hardware-accelerated window on Android 17 with the full SDK 37.2 (Android 17 QPR2) release, plus the feature flag enabled before attachment. The flag only makes the native renderer eligible; the library still checks runtime support.
 
 On supported Android 17.2 devices, the native path can provide the full refraction, blur, chromatic aberration and rim-lighting material. On older Android releases, software-rendered windows or unsupported devices, Haze uses the captured-source fallback. That fallback keeps the material recognizable with tint, blur/edge response and lighting approximations, but it can omit true refraction and chromatic aberration. The visual output must therefore be verified on the actual phone and OS version.
 

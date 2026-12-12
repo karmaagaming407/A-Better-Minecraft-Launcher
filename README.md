@@ -52,7 +52,7 @@ This is not Apple's private iOS implementation and does not promise pixel-for-pi
 
 - Android Studio with Android Gradle Plugin 9.4.0 support
 - JDK 17
-- Android SDK Platform 37
+- Android SDK Platform 37.2 (ext25)
 - Android NDK 27.3.13750724 (or a matching NDK installed in the SDK)
 - Rust stable toolchain
 - `cargo-ndk` (the PowerShell script installs it if missing)
