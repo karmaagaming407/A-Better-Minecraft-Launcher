@@ -93,6 +93,7 @@ import com.abetterminecraftlauncher.data.MojangVersionRepository
 import com.abetterminecraftlauncher.data.MojangVersionEntry
 import com.abetterminecraftlauncher.data.ModrinthRepository
 import com.abetterminecraftlauncher.data.ModrinthProject
+import com.abetterminecraftlauncher.data.ModrinthPackRepository
 import com.abetterminecraftlauncher.data.ProfileRepository
 import com.abetterminecraftlauncher.data.LauncherProfile
 import com.abetterminecraftlauncher.model.LauncherWidget
@@ -967,6 +968,24 @@ private fun ModrinthModsSection(
     var message by remember { mutableStateOf<String?>(null) }
     var installed by remember { mutableStateOf(ModrinthRepository.installedMods(context, profileId)) }
     var searching by remember { mutableStateOf(false) }
+    var importingPack by remember { mutableStateOf(false) }
+    val packPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                importingPack = true
+                message = "Importing Modrinth modpack…"
+                runCatching { ModrinthPackRepository.install(context, uri, profileId) }
+                    .onSuccess { result ->
+                        message = "Imported ${result.name} · Minecraft ${result.minecraftVersion} · ${result.loader} · ${result.downloadedFiles} files"
+                        installed = ModrinthRepository.installedMods(context, profileId)
+                    }
+                    .onFailure { message = "Modpack import failed: ${it.message}" }
+                importingPack = false
+            }
+        }
+    }
 
     Column(Modifier.fillMaxWidth().padding(bottom = 18.dp)) {
         Text("MOD DISCOVERY", color = accent, fontSize = 10.sp, letterSpacing = 1.5.sp)
@@ -998,6 +1017,12 @@ private fun ModrinthModsSection(
                 }
             }
         }
+        OutlinedButton(
+            onClick = { packPicker.launch(arrayOf("application/x-modrinth-modpack", "application/zip", "*/*")) },
+            enabled = !importingPack && !loading,
+            modifier = Modifier.padding(top = 8.dp),
+            border = BorderStroke(1.dp, accent.copy(alpha = 0.45f))
+        ) { Text(if (importingPack) "Importing modpack…" else "Import .mrpack file") }
         Button(
             onClick = {
                 scope.launch {
