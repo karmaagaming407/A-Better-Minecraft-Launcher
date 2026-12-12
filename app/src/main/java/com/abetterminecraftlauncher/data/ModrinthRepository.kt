@@ -136,7 +136,8 @@ object ModrinthRepository {
         context: Context,
         projectId: String,
         gameVersion: String,
-        loader: String
+        loader: String,
+        profileId: String = "default"
     ): List<File> = withContext(Dispatchers.IO) {
         val visited = linkedSetOf<String>()
         val installed = mutableListOf<File>()
@@ -155,7 +156,7 @@ object ModrinthRepository {
             }
 
             val file = selected.files.firstOrNull { it.primary } ?: selected.files.first()
-            val target = installFile(context, file)
+            val target = installFile(context, file, profileId)
             installed += target
         }
 
@@ -163,10 +164,10 @@ object ModrinthRepository {
         installed
     }
 
-    suspend fun installFile(context: Context, file: ModrinthFile): File = withContext(Dispatchers.IO) {
+    suspend fun installFile(context: Context, file: ModrinthFile, profileId: String = "default"): File = withContext(Dispatchers.IO) {
         require(file.url.startsWith("https://cdn.modrinth.com/")) { "Download host is not approved" }
         require(file.sha512.matches(Regex("[A-Fa-f0-9]{128}"))) { "Invalid SHA-512 checksum" }
-        val directory = File(context.filesDir, "minecraft/profiles/default/mods")
+        val directory = File(ProfileRepository.directory(context, profileId), "mods")
         check(directory.exists() || directory.mkdirs()) { "Could not create mods directory" }
         val destination = File(directory, file.filename)
         val connection = (URL(file.url).openConnection() as HttpURLConnection).apply {
@@ -211,14 +212,14 @@ object ModrinthRepository {
         destination
     }
 
-    fun installedMods(context: Context): List<File> =
-        File(context.filesDir, "minecraft/profiles/default/mods")
+    fun installedMods(context: Context, profileId: String = "default"): List<File> =
+        File(ProfileRepository.directory(context, profileId), "mods")
             .listFiles { file -> file.isFile && file.extension.equals("jar", true) }
             ?.sortedBy { it.name.lowercase() }.orEmpty()
 
-    fun removeMod(context: Context, name: String): Boolean {
+    fun removeMod(context: Context, name: String, profileId: String = "default"): Boolean {
         require(name.matches(Regex("[A-Za-z0-9._+ -]{1,180}\\.jar")))
-        val root = File(context.filesDir, "minecraft/profiles/default/mods").canonicalFile
+        val root = File(ProfileRepository.directory(context, profileId), "mods").canonicalFile
         val target = File(root, name).canonicalFile
         require(target.parentFile == root)
         return target.isFile && target.delete()
