@@ -199,26 +199,50 @@ fun LauncherApp() {
             androidx.compose.material3.Scaffold(
                 containerColor = Color.Transparent,
                 bottomBar = {
-                    NavigationBar(
-                        modifier = Modifier.hazeGlass(
-                            input = HazeInput.Backdrop(hazeState),
-                            style = GlassStyle.clear
-                        ),
-                        containerColor = Color.Transparent,
-                        contentColor = Color.White
-                    ) {
-                        LauncherPage.entries.forEach { destination ->
-                            NavigationBarItem(
-                                selected = page == destination,
-                                onClick = { page = destination },
-                                icon = {
-                                    Icon(
-                                        destination.icon,
-                                        contentDescription = destination.label
+                    Box {
+                        if (!GlassRuntimeSupport.nativeBackdropGlassAvailable()) {
+                            Box(
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .hazeBlur(
+                                        input = HazeInput.Sources(hazeState),
+                                        style = HazeBlurStyle {
+                                            blurRadius(22.dp)
+                                            noiseFactor(0.06f)
+                                            colorEffects(
+                                                listOf(
+                                                    HazeColorEffect.tint(Color(0xFFB7C9FF).copy(alpha = 0.035f))
+                                                )
+                                            )
+                                        }
                                     )
-                                },
-                                label = { Text(destination.label, fontSize = 10.sp) }
                             )
+                        }
+                        NavigationBar(
+                            modifier = Modifier.hazeGlass(
+                                input = HazeInput.Backdrop(hazeState),
+                                style = GlassStyle.clear.then {
+                                    tint(Color(0xFFB7C9FF).copy(alpha = 0.045f))
+                                    specularIntensity(0.78f)
+                                    ambientResponse(0.72f)
+                                }
+                            ),
+                            containerColor = Color.Transparent,
+                            contentColor = Color.White
+                        ) {
+                            LauncherPage.entries.forEach { destination ->
+                                NavigationBarItem(
+                                    selected = page == destination,
+                                    onClick = { page = destination },
+                                    icon = {
+                                        Icon(
+                                            destination.icon,
+                                            contentDescription = destination.label
+                                        )
+                                    },
+                                    label = { Text(destination.label, fontSize = 10.sp) }
+                                )
+                            }
                         }
                     }
                 }
