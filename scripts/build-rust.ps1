@@ -33,6 +33,8 @@ if (-not (Test-Path $ndkRoot)) { throw "Android NDK path does not exist: $ndkRoo
 
 $env:ANDROID_NDK_HOME = $ndkRoot
 $env:ANDROID_NDK_ROOT = $ndkRoot
+$env:ANDROID_NDK = $ndkRoot
+$env:ANDROID_NDK_LATEST_HOME = $ndkRoot
 
 $targets = @("aarch64-linux-android", "x86_64-linux-android")
 rustup target add $targets
