@@ -93,6 +93,8 @@ import com.abetterminecraftlauncher.data.MojangVersionRepository
 import com.abetterminecraftlauncher.data.MojangVersionEntry
 import com.abetterminecraftlauncher.data.ModrinthRepository
 import com.abetterminecraftlauncher.data.ModrinthProject
+import com.abetterminecraftlauncher.data.ProfileRepository
+import com.abetterminecraftlauncher.data.LauncherProfile
 import com.abetterminecraftlauncher.model.LauncherWidget
 import com.abetterminecraftlauncher.model.GlassAppearance
 import com.abetterminecraftlauncher.model.WidgetKind
@@ -680,6 +682,11 @@ private fun EditionPage(
     val bedrockIntent = remember(context, isBedrock) {
         if (isBedrock) context.packageManager.getLaunchIntentForPackage("com.mojang.minecraftpe") else null
     }
+    var profiles by remember { mutableStateOf(ProfileRepository.list(context)) }
+    var selectedProfile by remember { mutableStateOf(ProfileRepository.selected(context)) }
+    var newProfileName by rememberSaveable { mutableStateOf("") }
+    var profileMessage by remember { mutableStateOf<String?>(null) }
+
 
     var manifestLoading by remember(isBedrock) { mutableStateOf(!isBedrock) }
     var latestRelease by remember(isBedrock) { mutableStateOf<String?>(null) }
@@ -870,10 +877,60 @@ private fun EditionPage(
                 }
             }
 
+            GlassPanel(accent, glassStrength, Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                Text("JAVA PROFILES", color = accent, fontSize = 10.sp, letterSpacing = 1.5.sp)
+                Text(selectedProfile.name, fontSize = 19.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 6.dp))
+                Text("Each profile has its own mods folder and settings.", color = LocalGlassPalette.current.muted,
+                    fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp, bottom = 8.dp))
+                profiles.forEach { profile ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(profile.name, fontSize = 13.sp)
+                            Text("${profile.gameVersion} · ${profile.loader}", color = LocalGlassPalette.current.muted, fontSize = 10.sp)
+                        }
+                        TextButton(onClick = {
+                            ProfileRepository.select(context, profile.id)
+                            selectedProfile = profile
+                        }) { Text(if (selectedProfile.id == profile.id) "Active" else "Select") }
+                        if (profile.id != "default") {
+                            TextButton(onClick = {
+                                runCatching { ProfileRepository.delete(context, profile.id) }
+                                    .onSuccess {
+                                        profiles = ProfileRepository.list(context)
+                                        selectedProfile = ProfileRepository.selected(context)
+                                        profileMessage = "Profile deleted"
+                                    }.onFailure { profileMessage = it.message }
+                            }) { Text("Delete") }
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = newProfileName,
+                    onValueChange = { newProfileName = it.take(48) },
+                    label = { Text("New profile name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Button(onClick = {
+                    runCatching {
+                        ProfileRepository.create(context, newProfileName, latestRelease ?: "1.21.11", "fabric")
+                    }.onSuccess {
+                        profiles = ProfileRepository.list(context)
+                        selectedProfile = it
+                        newProfileName = ""
+                        profileMessage = "Created and selected ${it.name}"
+                    }.onFailure { profileMessage = it.message }
+                }, enabled = newProfileName.isNotBlank() && profiles.size < 20,
+                    modifier = Modifier.padding(top = 8.dp)) { Text("Create profile") }
+                profileMessage?.let { Text(it, color = LocalGlassPalette.current.muted, fontSize = 11.sp) }
+            }
+
             ModrinthModsSection(
                 accent = accent,
                 glassStrength = glassStrength,
-                gameVersion = latestRelease ?: "1.21.11"
+                gameVersion = selectedProfile.gameVersion,
+                profileId = selectedProfile.id
             )
 
             GlassPanel(accent, glassStrength, Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
@@ -898,7 +955,8 @@ private fun EditionPage(
 private fun ModrinthModsSection(
     accent: Color,
     glassStrength: Float,
-    gameVersion: String
+    gameVersion: String,
+    profileId: String
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -907,7 +965,7 @@ private fun ModrinthModsSection(
     var results by remember { mutableStateOf(emptyList<ModrinthProject>()) }
     var loading by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
-    var installed by remember { mutableStateOf(ModrinthRepository.installedMods(context)) }
+    var installed by remember { mutableStateOf(ModrinthRepository.installedMods(context, profileId)) }
     var searching by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxWidth().padding(bottom = 18.dp)) {
@@ -981,9 +1039,10 @@ private fun ModrinthModsSection(
                                     context = context,
                                     projectId = project.id,
                                     gameVersion = gameVersion,
-                                    loader = loader
+                                    loader = loader,
+                                    profileId = profileId
                                 )
-                                installed = ModrinthRepository.installedMods(context)
+                                installed = ModrinthRepository.installedMods(context, profileId)
                                 "Installed ${project.title} and ${(savedFiles.size - 1).coerceAtLeast(0)} required dependencies."
                             }.onSuccess { message = it }.onFailure {
                                 message = "Install failed: ${it.message ?: "unknown error"}"
@@ -1014,7 +1073,7 @@ private fun ModrinthModsSection(
                             color = LocalGlassPalette.current.muted, fontSize = 10.sp)
                     }
                     TextButton(onClick = {
-                        if (ModrinthRepository.removeMod(context, file.name)) {
+                        if (ModrinthRepository.removeMod(context, file.name, profileId)) {
                             installed = ModrinthRepository.installedMods(context)
                             message = "Removed ${file.name}"
                         }
