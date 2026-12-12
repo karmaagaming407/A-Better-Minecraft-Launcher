@@ -234,7 +234,13 @@ fun LauncherApp() {
             androidx.compose.material3.Scaffold(
                 containerColor = Color.Transparent,
                 bottomBar = {
-                    Box {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                            .height(68.dp)
+                            .clip(RoundedCornerShape(40.dp))
+                    ) {
                         if (!GlassRuntimeSupport.nativeBackdropGlassAvailable()) {
                             Box(
                                 modifier = Modifier
@@ -254,12 +260,23 @@ fun LauncherApp() {
                             )
                         }
                         NavigationBar(
-                            modifier = Modifier.hazeGlass(
+                            modifier = Modifier.fillMaxSize().hazeGlass(
                                 input = HazeInput.Backdrop(hazeState),
                                 style = GlassStyle.clear.then {
-                                    tint(if (glassPalette.isLight) Color.White.copy(alpha = 0.22f) else Color(0xFFB7C9FF).copy(alpha = 0.045f))
-                                    specularIntensity(if (glassPalette.isLight) 1.0f else 0.88f)
-                                    ambientResponse(if (glassPalette.isLight) 0.92f else 0.78f)
+                                    shape(RoundedCornerShape(40.dp))
+                                    tint(if (glassPalette.isLight) Color.White.copy(alpha = 0.24f) else Color(0xFF101827).copy(alpha = 0.28f))
+                                    if (glassPalette.isLight) {
+                                        specularIntensity(1.0f)
+                                        ambientResponse(0.95f)
+                                    } else {
+                                        // Haze's documented dark Clear response.
+                                        specularIntensity(0.42f)
+                                        edgeShadow(Color.Black.copy(alpha = 0.25f))
+                                        ambientResponse(0.22f)
+                                        contrast(0.12f)
+                                        whitePoint(-0.18f)
+                                        chromaMultiplier(1f)
+                                    }
                                 }
                             ),
                             containerColor = Color.Transparent,
@@ -1322,16 +1339,25 @@ private fun GlassPanel(
     }
 
     val glassStyle = remember(accent, glassStrength, palette.isLight) {
-        GlassStyle.regular.then {
-            tint(if (palette.isLight) Color.White.copy(alpha = 0.22f * glassStrength) else Color(0xFF0A1220).copy(alpha = 0.20f * glassStrength))
+        GlassStyle.clear.then {
+            shape(panelShape)
+            tint(if (palette.isLight) Color.White.copy(alpha = 0.24f * glassStrength) else Color(0xFF101827).copy(alpha = 0.28f * glassStrength))
+            if (!palette.isLight) {
+                // Use the documented dark Clear material instead of a light
+                // Clear surface tinted black.
+                edgeShadow(Color.Black.copy(alpha = 0.25f))
+                contrast(0.12f)
+                whitePoint(-0.18f)
+                chromaMultiplier(1f)
+            }
             optics(
                 GlassOptics.regular.copy(
                     refractionStrength = glassStrength.coerceIn(0.15f, 1f),
                     refractionHeightFraction = 0.34f
                 )
             )
-            specularIntensity(if (palette.isLight) 1.0f else 0.94f)
-            ambientResponse(if (palette.isLight) 1.0f else 0.82f)
+            specularIntensity(if (palette.isLight) 1.0f else 0.42f)
+            ambientResponse(if (palette.isLight) 0.95f else 0.22f)
             edgeSoftness(10.dp)
             shape(panelShape)
             chromaticAberrationStrength(if (palette.isLight) 0.22f else 0.16f)
