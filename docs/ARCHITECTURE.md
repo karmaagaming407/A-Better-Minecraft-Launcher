@@ -2,15 +2,15 @@
 
 ## Platform split
 
-The project uses Kotlin and Jetpack Compose for the Android application shell, with Rust reserved for portable launcher logic and native operations. A small JNI boundary connects the Android app to the Rust library.
+The project uses Kotlin and Jetpack Compose for the Android application shell, with Rust for portable launcher-engine logic. A JNI bridge loads the Rust shared library into the Android process.
 
-### Android layer
+### Kotlin / Android layer
 
-- Activity lifecycle, system bars, permissions and Android storage APIs
+- Activity lifecycle, system bars, Android permissions and platform APIs
 - Liquid Glass visual components and navigation
 - Dashboard widget layout and user preferences
 - Account UI and Android-specific integrations
-- Game surface / input integration when a supported runtime is selected
+- Game surface, input and lifecycle integration when a supported runtime is selected
 
 ### Rust layer
 
@@ -20,6 +20,17 @@ The project uses Kotlin and Jetpack Compose for the Android application shell, w
 - Integrity checking and safe filesystem operations
 - Logging and diagnostics
 - Runtime orchestration after a runtime strategy is validated
+
+## Current implementation
+
+- Kotlin Compose dashboard and navigation
+- Haze 2.2.0 source-backed Glass renderer
+- Local widget and appearance persistence
+- Add/remove/reorder/compact/wide widget controls
+- Rust native core compiled to Android shared libraries for ARM64 and x86_64
+- JNI methods for version, capability and memory-budget validation
+
+The current native core is intentionally small. It is the integration foundation, not a complete Minecraft engine.
 
 ## Interface principles
 
@@ -32,11 +43,15 @@ The project uses Kotlin and Jetpack Compose for the Android application shell, w
 
 ## Liquid Glass system
 
-The current Compose implementation uses translucent gradients, thin highlights, rounded surfaces and ambient accent lighting. It is an initial visual implementation, not a platform-level material blur API. The next visual milestone is to refine background sampling, light refraction, motion, accessibility contrast and low-memory fallbacks.
+The current Compose implementation uses Haze 2.2.0 with the `haze` and `haze-glass` modules. A dedicated background layer is registered with `hazeSource`. Panels use `hazeGlass` and a remembered `GlassStyle` to sample that source and render refraction, depth blur, accent tint, specular lighting, edge response and chromatic aberration.
+
+The app currently requires Android API 33 or newer. Haze selects the rendering path available to the device; limited renderers may simplify optical features. The app does not claim exact parity with Apple's private iOS implementation.
+
+The next visual milestone is physical-device tuning for the target phone, accessibility contrast, motion settings and GPU performance.
 
 ## Widget model
 
-Each dashboard widget has a stable ID, a type and a layout hint. The initial prototype supports adding, removing, ordering and compact/wide display. Persistent storage, grid coordinates, drag/drop, resizing handles, widget settings and a sandboxed custom-widget API are future work.
+Each dashboard widget has a stable ID, a type and a compact/wide layout hint. The current version supports add, remove, reorder, compact/wide sizing and persistent preferences. Free-form grid coordinates, multiple dashboard pages, per-widget configuration and a sandboxed custom-widget API are future work.
 
 ## Java Edition
 
