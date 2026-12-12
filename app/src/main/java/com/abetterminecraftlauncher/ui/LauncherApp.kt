@@ -1122,6 +1122,9 @@ private fun SettingsPage(
     onChooseBackground: () -> Unit,
     onResetBackground: () -> Unit
 ) {
+    val context = LocalContext.current
+    val memoryStats = remember(context) { readSystemMemoryMiB(context) }
+
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Text("APPEARANCE", color = accent, fontSize = 10.sp, letterSpacing = 2.sp)
         Text("Personalization", fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 5.dp, bottom = 18.dp))
@@ -1200,9 +1203,6 @@ private fun SettingsPage(
                 lineHeight = 17.sp,
                 modifier = Modifier.padding(top = 5.dp)
             )
-        }
-        val memoryStats = remember(LocalContext.current) {
-            readSystemMemoryMiB(LocalContext.current)
         }
         val memoryValidation = remember(memoryBudgetMib, memoryStats.first) {
             NativeBridge.validateMemory(memoryBudgetMib, memoryStats.first)
