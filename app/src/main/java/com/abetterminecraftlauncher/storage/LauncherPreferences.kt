@@ -6,6 +6,7 @@ import org.json.JSONObject
 import com.abetterminecraftlauncher.model.LauncherWidget
 import com.abetterminecraftlauncher.model.WidgetKind
 import com.abetterminecraftlauncher.model.defaultWidgets
+import com.abetterminecraftlauncher.model.GlassAppearance
 
 /**
  * Small private preference store for user-owned launcher appearance and layout.
@@ -16,6 +17,7 @@ object LauncherPreferences {
     private const val KEY_WIDGETS = "dashboard_widgets"
     private const val KEY_ACCENT = "accent_index"
     private const val KEY_GLASS = "glass_strength"
+    private const val KEY_GLASS_APPEARANCE = "glass_appearance"
     private const val KEY_MEMORY_BUDGET = "java_memory_budget_mib"
     private const val KEY_BACKGROUND = "background_image_uri"
 
@@ -73,6 +75,18 @@ object LauncherPreferences {
 
     fun saveGlassStrength(context: Context, strength: Float) {
         preferences(context).edit().putFloat(KEY_GLASS, strength.coerceIn(0.15f, 1f)).apply()
+    }
+
+    fun loadGlassAppearance(context: Context): GlassAppearance =
+        runCatching {
+            GlassAppearance.valueOf(
+                preferences(context).getString(KEY_GLASS_APPEARANCE, GlassAppearance.DARK.name)
+                    ?: GlassAppearance.DARK.name
+            )
+        }.getOrDefault(GlassAppearance.DARK)
+
+    fun saveGlassAppearance(context: Context, appearance: GlassAppearance) {
+        preferences(context).edit().putString(KEY_GLASS_APPEARANCE, appearance.name).apply()
     }
 
     fun loadMemoryBudgetMib(context: Context): Int =
