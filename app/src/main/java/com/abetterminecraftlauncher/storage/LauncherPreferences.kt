@@ -35,7 +35,9 @@ object LauncherPreferences {
                         LauncherWidget(
                             id = id,
                             kind = kind,
-                            wide = item.optBoolean("wide", false)
+                            wide = item.optBoolean("wide", false),
+                            customTitle = item.optString("customTitle").takeUnless { it.isBlank() || it == "null" },
+                            customBody = item.optString("customBody").takeUnless { it.isBlank() || it == "null" }
                         )
                     )
                 }
@@ -51,6 +53,8 @@ object LauncherPreferences {
                     .put("id", widget.id)
                     .put("kind", widget.kind.name)
                     .put("wide", widget.wide)
+                    .put("customTitle", widget.customTitle ?: JSONObject.NULL)
+                    .put("customBody", widget.customBody ?: JSONObject.NULL)
             )
         }
         preferences(context).edit().putString(KEY_WIDGETS, array.toString()).apply()
