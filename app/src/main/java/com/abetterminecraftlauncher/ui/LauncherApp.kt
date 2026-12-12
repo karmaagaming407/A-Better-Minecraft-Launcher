@@ -83,6 +83,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -1064,7 +1065,8 @@ private fun CurseForgeModsSection(
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             label = { Text("CurseForge API key") },
-            placeholder = { Text("Paste your approved key") }
+            placeholder = { Text("Paste your approved key") },
+            visualTransformation = PasswordVisualTransformation()
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
             OutlinedButton(onClick = {
