@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.input.pointer.pointerInput
@@ -238,7 +239,7 @@ fun LauncherApp() {
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 8.dp)
-                            .height(68.dp)
+                            .height(80.dp)
                             .clip(RoundedCornerShape(40.dp))
                     ) {
                         if (!GlassRuntimeSupport.nativeBackdropGlassAvailable()) {
@@ -280,7 +281,8 @@ fun LauncherApp() {
                                 }
                             ),
                             containerColor = Color.Transparent,
-                            contentColor = glassPalette.foreground
+                            contentColor = glassPalette.foreground,
+                            windowInsets = androidx.compose.foundation.layout.WindowInsets(0.dp)
                         ) {
                             LauncherPage.entries.forEach { destination ->
                                 NavigationBarItem(
