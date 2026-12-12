@@ -146,7 +146,7 @@ fun LauncherApp() {
                 bottomBar = {
                     NavigationBar(
                         modifier = Modifier.hazeGlass(
-                            input = HazeInput.Sources(hazeState),
+                            input = HazeInput.Backdrop(hazeState),
                             style = GlassStyle.clear
                         ),
                         containerColor = Color.Transparent,
@@ -640,7 +640,7 @@ private fun GlassPanel(
     Column(
         modifier = modifier
             .hazeGlass(
-                input = HazeInput.Sources(hazeState),
+                input = HazeInput.Backdrop(hazeState),
                 style = glassStyle
             )
             .clip(panelShape)
