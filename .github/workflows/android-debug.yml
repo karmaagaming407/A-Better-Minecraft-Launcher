@@ -26,7 +26,7 @@ jobs:
       - name: Set up Android SDK and NDK
         uses: android-actions/setup-android@v3
         with:
-          packages: platform-tools platforms;android-37 ndk;27.2.12479018
+          packages: platform-tools platforms;android-37.0 ndk;27.2.12479018
 
       - name: Configure Android NDK
         run: echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
