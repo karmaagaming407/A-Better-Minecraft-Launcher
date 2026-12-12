@@ -1,5 +1,14 @@
 package com.abetterminecraftlauncher.ui
 
+import android.app.ActivityManager
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -64,6 +73,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
@@ -117,6 +129,21 @@ fun LauncherApp() {
     var widgets by remember { mutableStateOf(LauncherPreferences.loadWidgets(context)) }
     var accentIndex by remember { mutableIntStateOf(LauncherPreferences.loadAccentIndex(context)) }
     var glassStrength by remember { mutableFloatStateOf(LauncherPreferences.loadGlassStrength(context)) }
+    var backgroundUri by remember { mutableStateOf(LauncherPreferences.loadBackgroundUri(context)) }
+
+    val backgroundPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+            backgroundUri = uri.toString()
+        }
+    }
 
     LaunchedEffect(widgets) {
         LauncherPreferences.saveWidgets(context, widgets)
@@ -126,6 +153,9 @@ fun LauncherApp() {
     }
     LaunchedEffect(glassStrength) {
         LauncherPreferences.saveGlassStrength(context, glassStrength)
+    }
+    LaunchedEffect(backgroundUri) {
+        LauncherPreferences.saveBackgroundUri(context, backgroundUri)
     }
 
     val accent = accentChoices[accentIndex]
@@ -138,6 +168,7 @@ fun LauncherApp() {
         // This is the real captured image source used by the Glass renderer.
         LauncherBackdrop(
             accent = accent,
+            backgroundUri = backgroundUri,
             modifier = Modifier
                 .fillMaxSize()
                 .hazeSource(state = hazeState)
@@ -196,7 +227,8 @@ fun LauncherApp() {
                             title = "Bedrock Edition",
                             subtitle = "Connect to your official Android Bedrock installation.",
                             accent = accent,
-                            glassStrength = glassStrength
+                            glassStrength = glassStrength,
+                            isBedrock = true
                         )
                         LauncherPage.DOWNLOADS -> DownloadsPage(accent, glassStrength)
                         LauncherPage.WIDGETS -> WidgetsPage(
@@ -210,7 +242,10 @@ fun LauncherApp() {
                             accentIndex = accentIndex,
                             glassStrength = glassStrength,
                             onAccentSelected = { accentIndex = it },
-                            onGlassChanged = { glassStrength = it }
+                            onGlassChanged = { glassStrength = it },
+                            backgroundUri = backgroundUri,
+                            onChooseBackground = { backgroundPicker.launch(arrayOf("image/*")) },
+                            onResetBackground = { backgroundUri = null }
                         )
                     }
                 }
@@ -220,7 +255,26 @@ fun LauncherApp() {
 }
 
 @Composable
-private fun LauncherBackdrop(accent: Color, modifier: Modifier = Modifier) {
+private fun LauncherBackdrop(
+    accent: Color,
+    backgroundUri: String?,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    var backgroundBitmap by remember(backgroundUri) { mutableStateOf<ImageBitmap?>(null) }
+
+    LaunchedEffect(backgroundUri) {
+        backgroundBitmap = if (backgroundUri.isNullOrBlank()) {
+            null
+        } else {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    loadWallpaperBitmap(context, Uri.parse(backgroundUri))
+                }
+            }.getOrNull()
+        }
+    }
+
     Box(
         modifier = modifier.background(
             Brush.linearGradient(
@@ -232,13 +286,34 @@ private fun LauncherBackdrop(accent: Color, modifier: Modifier = Modifier) {
             )
         )
     ) {
+        backgroundBitmap?.let { bitmap ->
+            Image(
+                bitmap = bitmap,
+                contentDescription = "Custom launcher background",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color(0xFF070B16).copy(alpha = if (backgroundBitmap == null) 0.06f else 0.48f),
+                            Color(0xFF070B16).copy(alpha = if (backgroundBitmap == null) 0.02f else 0.62f),
+                            Color(0xFF070B16).copy(alpha = if (backgroundBitmap == null) 0.10f else 0.52f)
+                        )
+                    )
+                )
+        )
         Box(
             Modifier
                 .size(360.dp)
                 .align(Alignment.TopEnd)
                 .background(
                     Brush.radialGradient(
-                        colors = listOf(accent.copy(alpha = 0.62f), Color.Transparent)
+                        colors = listOf(accent.copy(alpha = 0.40f), Color.Transparent)
                     ),
                     CircleShape
                 )
@@ -249,23 +324,37 @@ private fun LauncherBackdrop(accent: Color, modifier: Modifier = Modifier) {
                 .align(Alignment.BottomStart)
                 .background(
                     Brush.radialGradient(
-                        colors = listOf(Color(0xFF6D49B5).copy(alpha = 0.42f), Color.Transparent)
-                    ),
-                    CircleShape
-                )
-        )
-        Box(
-            Modifier
-                .size(220.dp)
-                .align(Alignment.CenterEnd)
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(Color(0xFF2D7FA5).copy(alpha = 0.30f), Color.Transparent)
+                        colors = listOf(Color(0xFF6D49B5).copy(alpha = 0.28f), Color.Transparent)
                     ),
                     CircleShape
                 )
         )
     }
+}
+
+private fun loadWallpaperBitmap(context: Context, uri: Uri): ImageBitmap? {
+    val resolver = context.contentResolver
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    resolver.openInputStream(uri)?.use { stream ->
+        BitmapFactory.decodeStream(stream, null, bounds)
+    } ?: return null
+
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+    var sampleSize = 1
+    while (bounds.outWidth / sampleSize > 2048 || bounds.outHeight / sampleSize > 3072) {
+        sampleSize *= 2
+    }
+
+    val options = BitmapFactory.Options().apply {
+        inSampleSize = sampleSize
+        inPreferredConfig = Bitmap.Config.ARGB_8888
+    }
+    val bitmap = resolver.openInputStream(uri)?.use { stream ->
+        BitmapFactory.decodeStream(stream, null, options)
+    } ?: return null
+
+    return bitmap.asImageBitmap()
 }
 
 @Composable
@@ -376,17 +465,27 @@ private fun HomePage(
 
 @Composable
 private fun DashboardWidget(widget: LauncherWidget, accent: Color, glassStrength: Float) {
+    val context = LocalContext.current
+    val memoryInfo = remember(context) {
+        ActivityManager.MemoryInfo().also { info ->
+            (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)
+                ?.getMemoryInfo(info)
+        }
+    }
+    val availableMiB = (memoryInfo.availMem / (1024L * 1024L)).toInt()
+    val totalMiB = (memoryInfo.totalMem / (1024L * 1024L)).toInt()
+
     GlassPanel(accent, glassStrength, Modifier.fillMaxWidth().height(if (widget.wide) 122.dp else 142.dp)) {
         Text(widget.kind.title.uppercase(), fontSize = 10.sp, letterSpacing = 1.4.sp, color = accent)
         Spacer(Modifier.height(10.dp))
         when (widget.kind) {
             WidgetKind.GAME_STATUS -> {
-                Text("Java 1.21.x", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                Text("Launcher engine in development", fontSize = 10.sp, color = Color(0xFFB8C4D8))
+                Text("Java Edition", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Text("Version catalog connected", fontSize = 10.sp, color = Color(0xFFB8C4D8))
             }
             WidgetKind.PERFORMANCE -> {
-                Text("Device ready", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                Text("Live metrics will appear here", fontSize = 10.sp, color = Color(0xFFB8C4D8))
+                Text("$availableMiB MiB available", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text("of $totalMiB MiB system memory", fontSize = 10.sp, color = Color(0xFFB8C4D8))
             }
             WidgetKind.DOWNLOADS -> {
                 Text("No downloads", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
@@ -684,7 +783,10 @@ private fun SettingsPage(
     accentIndex: Int,
     glassStrength: Float,
     onAccentSelected: (Int) -> Unit,
-    onGlassChanged: (Float) -> Unit
+    onGlassChanged: (Float) -> Unit,
+    backgroundUri: String?,
+    onChooseBackground: () -> Unit,
+    onResetBackground: () -> Unit
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Text("APPEARANCE", color = accent, fontSize = 10.sp, letterSpacing = 2.sp)
@@ -708,6 +810,36 @@ private fun SettingsPage(
             }
         }
         GlassPanel(accent, glassStrength, Modifier.fillMaxWidth().padding(top = 12.dp)) {
+            Text("CUSTOM BACKGROUND", fontSize = 10.sp, letterSpacing = 1.5.sp, color = accent)
+            Text(
+                if (backgroundUri == null) "Using launcher wallpaper" else "Custom image selected",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+            Row(
+                Modifier.fillMaxWidth().padding(top = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(onClick = onChooseBackground) {
+                    Text("Choose image")
+                }
+                OutlinedButton(
+                    onClick = onResetBackground,
+                    enabled = backgroundUri != null,
+                    border = BorderStroke(1.dp, accent.copy(alpha = 0.4f))
+                ) {
+                    Text("Reset")
+                }
+            }
+            Text(
+                "Your selected image stays on this device. Large images are downsampled for memory use.",
+                color = Color(0xFFB8C4D8),
+                fontSize = 11.sp,
+                modifier = Modifier.padding(top = 5.dp)
+            )
+        }
+        GlassPanel(accent, glassStrength, Modifier.fillMaxWidth().padding(top = 12.dp)) {
             Text("LIQUID GLASS INTENSITY", fontSize = 10.sp, letterSpacing = 1.5.sp, color = accent)
             Text("${(glassStrength * 100).toInt()}%", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
             Slider(
@@ -716,7 +848,7 @@ private fun SettingsPage(
                 valueRange = 0.15f..1f,
                 modifier = Modifier.padding(top = 5.dp)
             )
-            Text("Controls the transparency and depth of the launcher panels.", color = Color(0xFFB8C4D8), fontSize = 11.sp)
+            Text("Controls the optical response, refraction strength and accent tint of Glass surfaces.", color = Color(0xFFB8C4D8), fontSize = 11.sp)
         }
         GlassPanel(accent, glassStrength, Modifier.fillMaxWidth().padding(top = 12.dp)) {
             Text("NATIVE CORE", color = accent, fontSize = 10.sp, letterSpacing = 1.5.sp)

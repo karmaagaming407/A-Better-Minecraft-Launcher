@@ -16,6 +16,7 @@ object LauncherPreferences {
     private const val KEY_WIDGETS = "dashboard_widgets"
     private const val KEY_ACCENT = "accent_index"
     private const val KEY_GLASS = "glass_strength"
+    private const val KEY_BACKGROUND = "background_image_uri"
 
     private fun preferences(context: Context) =
         context.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
@@ -67,5 +68,18 @@ object LauncherPreferences {
 
     fun saveGlassStrength(context: Context, strength: Float) {
         preferences(context).edit().putFloat(KEY_GLASS, strength.coerceIn(0.15f, 1f)).apply()
+    }
+
+    fun loadBackgroundUri(context: Context): String? =
+        preferences(context).getString(KEY_BACKGROUND, null)
+
+    fun saveBackgroundUri(context: Context, uri: String?) {
+        val editor = preferences(context).edit()
+        if (uri.isNullOrBlank()) {
+            editor.remove(KEY_BACKGROUND)
+        } else {
+            editor.putString(KEY_BACKGROUND, uri)
+        }
+        editor.apply()
     }
 }

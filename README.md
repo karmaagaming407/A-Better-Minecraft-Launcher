@@ -13,6 +13,8 @@ An Android Minecraft launcher project built around a customizable **Liquid Glass
 - Reorder widgets by long-press dragging or the accessible move controls
 - Compact and wide widget layouts
 - Widget order, visibility, sizes and appearance persist locally after closing the app
+- User-selected image wallpaper with persisted URI and image downsampling for phone memory
+- Live system available/total memory in the performance widget
 - Java, Bedrock, Downloads, Widgets and Settings sections
 
 ### Native engine foundation
