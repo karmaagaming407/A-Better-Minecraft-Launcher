@@ -96,6 +96,7 @@ import dev.chrisbanes.haze.glass.hazeGlass
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
@@ -463,17 +464,29 @@ private fun HomePage(
     }
 }
 
+private fun readSystemMemoryMiB(context: Context): Pair<Int, Int> {
+    val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        ?: return 0 to 0
+    val info = ActivityManager.MemoryInfo()
+    manager.getMemoryInfo(info)
+    val available = (info.availMem / (1024L * 1024L)).toInt()
+    val total = (info.totalMem / (1024L * 1024L)).toInt()
+    return available to total
+}
+
 @Composable
 private fun DashboardWidget(widget: LauncherWidget, accent: Color, glassStrength: Float) {
     val context = LocalContext.current
-    val memoryInfo = remember(context) {
-        ActivityManager.MemoryInfo().also { info ->
-            (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)
-                ?.getMemoryInfo(info)
+    var memoryStats by remember(context, widget.id) {
+        mutableStateOf(readSystemMemoryMiB(context))
+    }
+    LaunchedEffect(widget.id) {
+        while (true) {
+            delay(2_500)
+            memoryStats = readSystemMemoryMiB(context)
         }
     }
-    val availableMiB = (memoryInfo.availMem / (1024L * 1024L)).toInt()
-    val totalMiB = (memoryInfo.totalMem / (1024L * 1024L)).toInt()
+    val (availableMiB, totalMiB) = memoryStats
 
     GlassPanel(accent, glassStrength, Modifier.fillMaxWidth().height(if (widget.wide) 122.dp else 142.dp)) {
         Text(widget.kind.title.uppercase(), fontSize = 10.sp, letterSpacing = 1.4.sp, color = accent)

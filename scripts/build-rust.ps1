@@ -23,7 +23,7 @@ $ndkRoot = $env:ANDROID_NDK_HOME
 if (-not $ndkRoot) {
     $ndkFolder = Join-Path $sdkRoot "ndk"
     if (-not (Test-Path $ndkFolder)) {
-        throw "Android NDK not found under $ndkFolder. Install NDK 27.2.12479018 in Android Studio SDK Manager."
+        throw "Android NDK not found under $ndkFolder. Install NDK 27.3.13750724 in Android Studio SDK Manager."
     }
     $ndkRoot = Get-ChildItem $ndkFolder -Directory |
         Sort-Object Name -Descending |
@@ -48,9 +48,6 @@ if (-not (Get-Command cargo-ndk -ErrorAction SilentlyContinue) -and -not (Get-Co
 
 New-Item -ItemType Directory -Force -Path $jniLibs | Out-Null
 $profile = if ($Configuration -eq "Release") { "--release" } else { "" }
-$arguments = @("ndk", "-P", "33", "-t", "arm64-v8a", "-t", "x86_64", "-o", $jniLibs, "build", "--manifest-path", (Join-Path $rustRoot "Cargo.toml"), "-p", "launcher-core")
-if ($profile) { $arguments += $profile }
-
 Push-Location $rustRoot
 try {
     # cargo-ndk resolves the Cargo workspace from the current directory.

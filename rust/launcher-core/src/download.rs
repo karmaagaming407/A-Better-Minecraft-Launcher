@@ -82,10 +82,15 @@ impl DownloadPlan {
                 artifact.relative_path
             ));
         }
-        self.total_bytes = self
-            .total_bytes
-            .checked_add(artifact.expected_size)
-            .ok_or_else(|| "Download plan size overflow".to_string())?;
+        let next_total = match self.total_bytes.checked_add(artifact.expected_size) {
+            Some(total) => total,
+            None => {
+                self.ids.remove(&artifact.id);
+                self.paths.remove(&artifact.relative_path);
+                return Err("Download plan size overflow".into());
+            }
+        };
+        self.total_bytes = next_total;
         self.artifacts.push(artifact);
         Ok(())
     }

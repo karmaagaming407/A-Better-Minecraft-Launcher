@@ -48,29 +48,6 @@ impl MemoryBudget {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct InstanceDescriptor {
-    pub id: String,
-    pub display_name: String,
-    pub edition: GameEdition,
-    pub version: VersionId,
-}
-
-impl InstanceDescriptor {
-    pub fn validate(&self) -> Result<(), &'static str> {
-        if self.id.is_empty() || self.id.len() > 80 {
-            return Err("Instance ID must contain 1 to 80 characters");
-        }
-        if self.display_name.trim().is_empty() || self.display_name.len() > 80 {
-            return Err("Instance name must contain 1 to 80 characters");
-        }
-        if self.id.contains('/') || self.id.contains('\\') || self.id == "." || self.id == ".." {
-            return Err("Instance ID must not contain path separators");
-        }
-        Ok(())
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ValidationError(pub String);
 
 impl fmt::Display for ValidationError {

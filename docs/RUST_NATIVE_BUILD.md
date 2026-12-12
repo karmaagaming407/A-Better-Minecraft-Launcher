@@ -28,7 +28,7 @@ If the library cannot be loaded, the UI reports that the Rust core is not packag
 
 ## Build on Windows
 
-Install Android NDK 27.2.12479018 and Rust stable, then run:
+Install Android NDK 27.3.13750724 and Rust stable, then run:
 
 ```powershell
 .\scripts\build-rust.ps1
