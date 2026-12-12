@@ -1,36 +1,54 @@
 # A Better Minecraft Launcher
 
-An Android Minecraft launcher concept built around a customizable Liquid Glass dashboard.
+An Android Minecraft launcher project focused on a customizable **Liquid Glass** dashboard.
 
-## Project contents
+## Vision
 
-The initial source package contains:
-- Kotlin + Jetpack Compose Android application shell
-- Customizable dashboard widgets with add, remove, reorder and size controls
-- Liquid Glass-inspired visual components and appearance preferences
-- Rust launcher-core crate and JNI bridge foundation
-- Architecture, roadmap and legal notes
-- Android debug build workflow
+A premium Minecraft hub for Android with a translucent layered interface, personalizable home screen, draggable/resizable widgets, Java Edition and Bedrock Edition areas, profiles, downloads, mod/resource-pack management and performance controls.
 
-## Current status
+## Current foundation
 
-This is an early development foundation. Minecraft Java and Bedrock game execution, Microsoft authentication, official asset/version downloads, and runtime integration are **not implemented yet**. The UI must not imply that these features are working until the corresponding integrations are complete.
+- Kotlin + Jetpack Compose Android application
+- Dark Liquid Glass-inspired visual system with adjustable glass intensity and accent colours
+- Dashboard widget gallery with add, remove, reorder and compact/wide controls
+- Separate Java, Bedrock, Downloads, Widgets and Settings sections
+- Rust workspace and optional JNI bridge
+- GitHub Actions Android debug build workflow
 
-## Source package
+## Honest implementation status
 
-The complete initial project source is provided in [abml-source.zip](./abml-source.zip). Extract it into the repository root to get the Android Studio / Gradle project structure.
+This is an early launcher foundation. The current Play control is deliberately disabled. Minecraft Java execution, Bedrock integration, Microsoft sign-in, official version/asset downloads, mod management and the runtime layer are **not implemented yet**. They will be added in milestones and must be tested before being described as supported.
 
-## Build requirements
+The first widget layout is currently held in app memory. Saving layouts across process restarts, free-form drag positioning and fully custom widget creation are planned follow-up work.
 
-- Android Studio with a compatible Android Gradle Plugin
-- Android SDK and platform tools
-- JDK 17 or the version required by the configured Gradle/AGP combination
-- Rust toolchain for the native core
+## Build
 
-Open the repository root in Android Studio and let Gradle sync before building.
+Requirements:
+- JDK 17
+- Android SDK (API 36)
+- Android Studio or a compatible Gradle installation
+- Rust toolchain for native-core development
 
-## Direction
+On Windows:
 
-The target is a highly customizable Android launcher for Minecraft Java and Bedrock, with a Liquid Glass interface, draggable/resizable widgets, themes, profiles, downloads, mod/resource-pack management and performance controls.
+```powershell
+.\gradlew.bat :app:assembleDebug
+```
 
-See [docs/ROADMAP.md](docs/ROADMAP.md) after extracting the source archive.
+On macOS/Linux:
+
+```bash
+./gradlew :app:assembleDebug
+```
+
+The bootstrap scripts download Gradle 8.13 on first run if it is not already cached.
+
+## Project structure
+
+- `app/` Android application and Compose interface
+- `rust/launcher-core/` native Rust core and JNI entry points
+- `docs/ARCHITECTURE.md` architecture and module boundaries
+- `docs/ROADMAP.md` staged implementation plan
+- `docs/LEGAL.md` account, game-file and distribution rules
+
+See the roadmap before implementing game runtime or account features.
