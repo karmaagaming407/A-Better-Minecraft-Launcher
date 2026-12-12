@@ -128,6 +128,41 @@ object ModrinthRepository {
             }
         }
 
+    /**
+     * Installs a project and all of its required Modrinth dependencies.
+     * Dependencies are installed first; a visited set prevents cycles and duplicate downloads.
+     */
+    suspend fun installProject(
+        context: Context,
+        projectId: String,
+        gameVersion: String,
+        loader: String
+    ): List<File> = withContext(Dispatchers.IO) {
+        val visited = linkedSetOf<String>()
+        val installed = mutableListOf<File>()
+
+        suspend fun installTree(id: String, depth: Int) {
+            require(depth <= 8) { "Mod dependency tree is deeper than 8 levels" }
+            require(visited.size < 32 || id in visited) { "Mod dependency tree exceeds 32 projects" }
+            if (!visited.add(id)) return
+
+            val compatible = versions(id, gameVersion, loader)
+            val selected = compatible.firstOrNull()
+                ?: error("No compatible version found for required dependency $id ($gameVersion, $loader)")
+
+            selected.requiredProjectIds.forEach { dependencyId ->
+                installTree(dependencyId, depth + 1)
+            }
+
+            val file = selected.files.firstOrNull { it.primary } ?: selected.files.first()
+            val target = installFile(context, file)
+            installed += target
+        }
+
+        installTree(projectId, 0)
+        installed
+    }
+
     suspend fun installFile(context: Context, file: ModrinthFile): File = withContext(Dispatchers.IO) {
         require(file.url.startsWith("https://cdn.modrinth.com/")) { "Download host is not approved" }
         require(file.sha512.matches(Regex("[A-Fa-f0-9]{128}"))) { "Invalid SHA-512 checksum" }
