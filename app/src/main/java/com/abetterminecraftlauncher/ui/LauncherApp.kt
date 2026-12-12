@@ -94,6 +94,7 @@ import com.abetterminecraftlauncher.data.MojangVersionEntry
 import com.abetterminecraftlauncher.data.ModrinthRepository
 import com.abetterminecraftlauncher.data.ModrinthProject
 import com.abetterminecraftlauncher.data.ModrinthPackRepository
+import com.abetterminecraftlauncher.data.ModrinthPackProject
 import com.abetterminecraftlauncher.data.ProfileRepository
 import com.abetterminecraftlauncher.data.LauncherProfile
 import com.abetterminecraftlauncher.model.LauncherWidget
@@ -969,6 +970,9 @@ private fun ModrinthModsSection(
     var installed by remember { mutableStateOf(ModrinthRepository.installedMods(context, profileId)) }
     var searching by remember { mutableStateOf(false) }
     var importingPack by remember { mutableStateOf(false) }
+    var packQuery by rememberSaveable { mutableStateOf("") }
+    var packs by remember { mutableStateOf(emptyList<ModrinthPackProject>()) }
+    var searchingPacks by remember { mutableStateOf(false) }
     val packPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -1015,6 +1019,48 @@ private fun ModrinthModsSection(
                         Text(option.replaceFirstChar { it.uppercase() }, fontSize = 10.sp)
                     }
                 }
+            }
+        }
+        Text("MODPACKS", color = accent, fontSize = 10.sp, letterSpacing = 1.4.sp,
+            modifier = Modifier.padding(top = 18.dp, bottom = 6.dp))
+        OutlinedTextField(
+            value = packQuery,
+            onValueChange = { packQuery = it },
+            label = { Text("Search Modrinth modpacks") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedButton(
+            onClick = {
+                scope.launch {
+                    searchingPacks = true
+                    runCatching { ModrinthPackRepository.search(packQuery.trim(), gameVersion) }
+                        .onSuccess { packs = it }
+                        .onFailure { message = "Modpack search failed: ${it.message}" }
+                    searchingPacks = false
+                }
+            },
+            enabled = !searchingPacks,
+            modifier = Modifier.padding(top = 6.dp)
+        ) { Text(if (searchingPacks) "Searching packs…" else "Search modpacks") }
+        packs.forEach { pack ->
+            GlassPanel(accent, glassStrength, Modifier.fillMaxWidth().padding(top = 7.dp)) {
+                Text(pack.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text("by ${pack.author} · ${pack.downloads} downloads", color = LocalGlassPalette.current.muted, fontSize = 10.sp)
+                TextButton(onClick = {
+                    scope.launch {
+                        importingPack = true
+                        message = "Downloading ${pack.title}…"
+                        runCatching {
+                            val uri = ModrinthPackRepository.downloadLatest(context, pack.id)
+                            ModrinthPackRepository.install(context, uri, profileId)
+                        }.onSuccess { result ->
+                            message = "Imported ${result.name} · MC ${result.minecraftVersion} · ${result.loader} · ${result.downloadedFiles} files"
+                            installed = ModrinthRepository.installedMods(context, profileId)
+                        }.onFailure { message = "Modpack install failed: ${it.message}" }
+                        importingPack = false
+                    }
+                }, enabled = !importingPack) { Text(if (importingPack) "Installing…" else "Install modpack") }
             }
         }
         OutlinedButton(
