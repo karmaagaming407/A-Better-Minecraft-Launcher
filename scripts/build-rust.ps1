@@ -49,8 +49,11 @@ $profile = if ($Configuration -eq "Release") { "--release" } else { "" }
 $arguments = @("ndk", "-p", "33", "-t", "arm64-v8a", "-t", "x86_64", "-o", $jniLibs, "build", "--manifest-path", (Join-Path $rustRoot "Cargo.toml"), "-p", "launcher-core")
 if ($profile) { $arguments += $profile }
 
-Push-Location $projectRoot
+Push-Location $rustRoot
 try {
+    # cargo-ndk resolves the Cargo workspace from the current directory.
+    $arguments = @("ndk", "-p", "33", "-t", "arm64-v8a", "-t", "x86_64", "-o", $jniLibs, "build", "-p", "launcher-core")
+    if ($profile) { $arguments += $profile }
     & cargo @arguments
     if ($LASTEXITCODE -ne 0) { throw "Rust Android build failed with exit code $LASTEXITCODE" }
 } finally {
