@@ -932,7 +932,11 @@ private fun EditionPage(
                 accent = accent,
                 glassStrength = glassStrength,
                 gameVersion = selectedProfile.gameVersion,
-                profileId = selectedProfile.id
+                profileId = selectedProfile.id,
+                onProfileUpdated = {
+                    profiles = ProfileRepository.list(context)
+                    selectedProfile = ProfileRepository.selected(context)
+                }
             )
 
             GlassPanel(accent, glassStrength, Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
@@ -958,7 +962,8 @@ private fun ModrinthModsSection(
     accent: Color,
     glassStrength: Float,
     gameVersion: String,
-    profileId: String
+    profileId: String,
+    onProfileUpdated: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -983,8 +988,7 @@ private fun ModrinthModsSection(
                 runCatching { ModrinthPackRepository.install(context, uri, profileId) }
                     .onSuccess { result ->
                         ProfileRepository.updateGameTarget(context, profileId, result.minecraftVersion, result.loader)
-                        profiles = ProfileRepository.list(context)
-                        selectedProfile = ProfileRepository.selected(context)
+                        onProfileUpdated()
                         message = "Imported ${result.name} · Minecraft ${result.minecraftVersion} · ${result.loader} · ${result.downloadedFiles} files"
                         installed = ModrinthRepository.installedMods(context, profileId)
                     }
@@ -1059,8 +1063,7 @@ private fun ModrinthModsSection(
                             ModrinthPackRepository.install(context, uri, profileId)
                         }.onSuccess { result ->
                             ProfileRepository.updateGameTarget(context, profileId, result.minecraftVersion, result.loader)
-                            profiles = ProfileRepository.list(context)
-                            selectedProfile = ProfileRepository.selected(context)
+                            onProfileUpdated()
                             message = "Imported ${result.name} · MC ${result.minecraftVersion} · ${result.loader} · ${result.downloadedFiles} files"
                             installed = ModrinthRepository.installedMods(context, profileId)
                         }.onFailure { message = "Modpack install failed: ${it.message}" }
