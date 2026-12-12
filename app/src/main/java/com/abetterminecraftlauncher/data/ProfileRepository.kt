@@ -77,6 +77,16 @@ object ProfileRepository {
         return profile
     }
 
+    fun updateGameTarget(context: Context, id: String, gameVersion: String, loader: String) {
+        require(gameVersion.matches(Regex("[A-Za-z0-9._+-]{1,48}")))
+        require(loader in setOf("vanilla", "fabric", "forge", "neoforge", "quilt"))
+        val profiles = list(context)
+        require(profiles.any { it.id == id })
+        save(context, profiles.map {
+            if (it.id == id) it.copy(gameVersion = gameVersion, loader = loader) else it
+        })
+    }
+
     fun rename(context: Context, id: String, name: String) {
         val clean = name.trim()
         require(clean.isNotEmpty() && clean.length <= 48)
