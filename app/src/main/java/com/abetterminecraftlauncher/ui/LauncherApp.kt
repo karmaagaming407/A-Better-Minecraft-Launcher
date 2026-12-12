@@ -208,7 +208,7 @@ fun LauncherApp() {
     val glassPalette = if (glassAppearance == GlassAppearance.LIGHT) {
         GlassPalette(true, Color(0xFF182235), Color(0xFF526078), Color(0xFF63718A), Color.White)
     } else {
-        GlassPalette(false, Color(0xFFF4F7FF), LocalGlassPalette.current.muted, LocalGlassPalette.current.label, Color.White)
+        GlassPalette(false, Color(0xFFF4F7FF), Color(0xFFB8C4D8), Color(0xFFA9B8D3), Color.White)
     }
 
     CompositionLocalProvider(
