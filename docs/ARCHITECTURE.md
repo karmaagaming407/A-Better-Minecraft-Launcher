@@ -31,6 +31,8 @@ The project uses Kotlin and Jetpack Compose for the Android application shell, w
 - Add/remove/reorder/compact/wide widget controls
 - Live Android available/total memory in the performance widget
 - Java page fetches Mojang's public version index and delegates its validation to Rust
+- Version metadata can be individually downloaded, SHA-1 checked, version-ID checked and atomically saved to private app storage
+- Home dashboard displays the latest release discovered from Mojang's public version index
 - Bedrock page detects and opens the user's own official Minecraft Android app
 - Rust native core compiled to Android shared libraries for ARM64 and x86_64
 - JNI methods for version, capability, manifest, version-ID and memory validation
@@ -48,9 +50,9 @@ The current native core is a working launcher-engine foundation, not a complete 
 
 ## Liquid Glass system
 
-The current Compose implementation uses Haze 2.2.0 with the `haze` and `haze-glass` modules. The background layer is registered with `hazeSource`. Glass panels use `hazeGlass` with `HazeInput.Backdrop`, and the experimental native Android window-backdrop feature flag is enabled in `MainActivity` before the effects attach.
+The current Compose implementation uses Haze 2.2.0 with the `haze`, `haze-blur` and `haze-glass` modules. The wallpaper/background layer is registered with `hazeSource`. On Android versions before 17.2, panels use `hazeBlur` with `HazeInput.Sources` to blur captured background pixels, then layer `hazeGlass` for Glass tint and lighting. On Android 17.2+, the experimental native Android window-backdrop Glass path is enabled in `MainActivity` before the effects attach.
 
-The native backdrop renderer requires Android 17 full SDK 37.2 on a hardware-accelerated window. The captured-source fallback works on older supported Android versions but can simplify or omit refraction and chromatic aberration. See [GLASS_RENDERING.md](GLASS_RENDERING.md) for the exact rendering path and device checks.
+The native backdrop renderer requires Android 17 full SDK 37.2 on a hardware-accelerated window. On older supported versions, the explicit Blur effect still blurs the actual captured backdrop, but refraction and chromatic aberration are simplified or omitted by the Glass fallback. See [GLASS_RENDERING.md](GLASS_RENDERING.md) for the exact rendering path and device checks.
 
 ## Widget model
 
