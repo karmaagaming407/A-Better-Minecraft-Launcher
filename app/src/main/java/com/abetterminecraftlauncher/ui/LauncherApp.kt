@@ -982,6 +982,9 @@ private fun ModrinthModsSection(
                 message = "Importing Modrinth modpack…"
                 runCatching { ModrinthPackRepository.install(context, uri, profileId) }
                     .onSuccess { result ->
+                        ProfileRepository.updateGameTarget(context, profileId, result.minecraftVersion, result.loader)
+                        profiles = ProfileRepository.list(context)
+                        selectedProfile = ProfileRepository.selected(context)
                         message = "Imported ${result.name} · Minecraft ${result.minecraftVersion} · ${result.loader} · ${result.downloadedFiles} files"
                         installed = ModrinthRepository.installedMods(context, profileId)
                     }
@@ -1055,6 +1058,9 @@ private fun ModrinthModsSection(
                             val uri = ModrinthPackRepository.downloadLatest(context, pack.id)
                             ModrinthPackRepository.install(context, uri, profileId)
                         }.onSuccess { result ->
+                            ProfileRepository.updateGameTarget(context, profileId, result.minecraftVersion, result.loader)
+                            profiles = ProfileRepository.list(context)
+                            selectedProfile = ProfileRepository.selected(context)
                             message = "Imported ${result.name} · MC ${result.minecraftVersion} · ${result.loader} · ${result.downloadedFiles} files"
                             installed = ModrinthRepository.installedMods(context, profileId)
                         }.onFailure { message = "Modpack install failed: ${it.message}" }
