@@ -1,0 +1,518 @@
+package com.abetterminecraftlauncher.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Devices
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.abetterminecraftlauncher.bridge.NativeBridge
+import com.abetterminecraftlauncher.model.LauncherWidget
+import com.abetterminecraftlauncher.model.WidgetKind
+import com.abetterminecraftlauncher.model.defaultWidgets
+import java.util.UUID
+
+private enum class LauncherPage(val label: String, val icon: ImageVector) {
+    HOME("Home", Icons.Filled.Home),
+    JAVA("Java", Icons.Filled.Devices),
+    BEDROCK("Bedrock", Icons.Filled.Dashboard),
+    DOWNLOADS("Downloads", Icons.Filled.CloudDownload),
+    WIDGETS("Widgets", Icons.Filled.Tune),
+    SETTINGS("Settings", Icons.Filled.Settings)
+}
+
+private val accentChoices = listOf(
+    Color(0xFF91B5FF),
+    Color(0xFFB69AFF),
+    Color(0xFF74DCC7),
+    Color(0xFFFFB77D),
+    Color(0xFFFF83A6)
+)
+
+@Composable
+fun LauncherApp() {
+    var page by rememberSaveable { mutableStateOf(LauncherPage.HOME) }
+    var widgets by remember { mutableStateOf(defaultWidgets()) }
+    var accentIndex by rememberSaveable { mutableIntStateOf(0) }
+    var glassStrength by rememberSaveable { mutableFloatStateOf(0.72f) }
+    val accent = accentChoices[accentIndex]
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(
+                        Color(0xFF101A31),
+                        Color(0xFF080D19),
+                        Color(0xFF171127)
+                    )
+                )
+            )
+    ) {
+        // Soft ambient light behind the glass layers.
+        Box(
+            Modifier
+                .size(260.dp)
+                .align(Alignment.TopEnd)
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(accent.copy(alpha = 0.20f), Color.Transparent)
+                    ),
+                    CircleShape
+                )
+        )
+        androidx.compose.material3.Scaffold(
+            containerColor = Color.Transparent,
+            bottomBar = {
+                NavigationBar(
+                    containerColor = Color(0xAA111827),
+                    contentColor = Color.White
+                ) {
+                    LauncherPage.entries.forEach { destination ->
+                        NavigationBarItem(
+                            selected = page == destination,
+                            onClick = { page = destination },
+                            icon = {
+                                Icon(
+                                    destination.icon,
+                                    contentDescription = destination.label
+                                )
+                            },
+                            label = { Text(destination.label, fontSize = 10.sp) }
+                        )
+                    }
+                }
+            }
+        ) { padding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(horizontal = 18.dp)
+            ) {
+                TopBar(accent = accent)
+                when (page) {
+                    LauncherPage.HOME -> HomePage(
+                        widgets = widgets,
+                        accent = accent,
+                        glassStrength = glassStrength,
+                        onCustomize = { page = LauncherPage.WIDGETS }
+                    )
+                    LauncherPage.JAVA -> EditionPage(
+                        title = "Java Edition",
+                        subtitle = "Your Java instances, versions and modded profiles.",
+                        accent = accent,
+                        glassStrength = glassStrength
+                    )
+                    LauncherPage.BEDROCK -> EditionPage(
+                        title = "Bedrock Edition",
+                        subtitle = "Connect to your official Android Bedrock installation.",
+                        accent = accent,
+                        glassStrength = glassStrength
+                    )
+                    LauncherPage.DOWNLOADS -> DownloadsPage(accent, glassStrength)
+                    LauncherPage.WIDGETS -> WidgetsPage(
+                        widgets = widgets,
+                        onWidgetsChanged = { widgets = it },
+                        accent = accent,
+                        glassStrength = glassStrength
+                    )
+                    LauncherPage.SETTINGS -> SettingsPage(
+                        accent = accent,
+                        accentIndex = accentIndex,
+                        glassStrength = glassStrength,
+                        onAccentSelected = { accentIndex = it },
+                        onGlassChanged = { glassStrength = it }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopBar(accent: Color) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 24.dp, bottom = 18.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(42.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(
+                    Brush.linearGradient(
+                        listOf(accent.copy(alpha = 0.95f), accent.copy(alpha = 0.30f))
+                    )
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Filled.Dashboard, contentDescription = null, tint = Color(0xFF101828))
+        }
+        Column(Modifier.padding(start = 12.dp).weight(1f)) {
+            Text("A BETTER", fontSize = 10.sp, letterSpacing = 2.sp, color = Color(0xFFA8B5D0))
+            Text("Minecraft Launcher", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        }
+        Surface(
+            shape = CircleShape,
+            color = Color.White.copy(alpha = 0.08f),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.13f))
+        ) {
+            Text("PREVIEW", modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp), fontSize = 9.sp, letterSpacing = 1.sp, color = accent)
+        }
+    }
+}
+
+@Composable
+private fun HomePage(
+    widgets: List<LauncherWidget>,
+    accent: Color,
+    glassStrength: Float,
+    onCustomize: () -> Unit
+) {
+    Column(Modifier.fillMaxSize()) {
+        Text("YOUR GAME SPACE", color = Color(0xFFA9B8D3), fontSize = 10.sp, letterSpacing = 2.sp)
+        Text("Welcome back", fontSize = 29.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 5.dp))
+        Text("Everything you need, in one place.", color = Color(0xFFB0BCD0), fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp, bottom = 18.dp))
+        GlassPanel(accent, glassStrength, Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("QUICK PLAY", color = accent, fontSize = 10.sp, letterSpacing = 2.sp)
+                    Text("Minecraft Java", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 5.dp))
+                    Text("1.21.x profile · runtime not connected", color = Color(0xFFB7C2D5), fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+                    Button(
+                        onClick = {},
+                        enabled = false,
+                        modifier = Modifier.padding(top = 14.dp),
+                        colors = ButtonDefaults.buttonColors(disabledContainerColor = accent.copy(alpha = 0.24f))
+                    ) {
+                        Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Play unavailable")
+                    }
+                }
+                Icon(Icons.Filled.Devices, contentDescription = null, tint = accent.copy(alpha = 0.8f), modifier = Modifier.size(54.dp))
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(top = 17.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Your widgets", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            OutlinedButton(onClick = onCustomize, border = BorderStroke(1.dp, accent.copy(alpha = 0.5f))) {
+                Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(5.dp))
+                Text("Personalize")
+            }
+        }
+        if (widgets.isEmpty()) {
+            GlassPanel(accent, glassStrength, Modifier.fillMaxWidth()) {
+                Text("Your dashboard is empty. Add widgets to make it yours.", color = Color(0xFFB8C5D8))
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                widgets.chunked(2).forEach { group ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        group.forEach { widget ->
+                            Box(Modifier.weight(if (widget.wide) 2f else 1f)) {
+                                DashboardWidget(widget, accent, glassStrength)
+                            }
+                        }
+                        if (group.size == 1 && !group[0].wide) {
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun DashboardWidget(widget: LauncherWidget, accent: Color, glassStrength: Float) {
+    GlassPanel(accent, glassStrength, Modifier.fillMaxWidth().height(if (widget.wide) 122.dp else 142.dp)) {
+        Text(widget.kind.title.uppercase(), fontSize = 10.sp, letterSpacing = 1.4.sp, color = accent)
+        Spacer(Modifier.height(10.dp))
+        when (widget.kind) {
+            WidgetKind.GAME_STATUS -> {
+                Text("Java 1.21.x", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Text("Launcher engine in development", fontSize = 10.sp, color = Color(0xFFB8C4D8))
+            }
+            WidgetKind.PERFORMANCE -> {
+                Text("Device ready", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text("Live metrics will appear here", fontSize = 10.sp, color = Color(0xFFB8C4D8))
+            }
+            WidgetKind.DOWNLOADS -> {
+                Text("No downloads", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text("Your queue is clear", fontSize = 10.sp, color = Color(0xFFB8C4D8))
+            }
+            WidgetKind.ACCOUNT -> {
+                Text("Not signed in", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text("Microsoft sign-in planned", fontSize = 10.sp, color = Color(0xFFB8C4D8))
+            }
+            WidgetKind.SERVER_LIST -> {
+                Text("No favourites yet", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text("Add servers in a future update", fontSize = 10.sp, color = Color(0xFFB8C4D8))
+            }
+            WidgetKind.NEWS -> {
+                Text("Coming soon", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text("Launcher announcements", fontSize = 10.sp, color = Color(0xFFB8C4D8))
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditionPage(title: String, subtitle: String, accent: Color, glassStrength: Float) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Text("GAME EDITION", color = accent, fontSize = 10.sp, letterSpacing = 2.sp)
+        Text(title, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 5.dp))
+        Text(subtitle, color = Color(0xFFB0BCD0), fontSize = 13.sp, modifier = Modifier.padding(top = 5.dp, bottom = 18.dp))
+        GlassPanel(accent, glassStrength, Modifier.fillMaxWidth()) {
+            Text("INSTALLATION", color = accent, fontSize = 10.sp, letterSpacing = 1.5.sp)
+            Text("Not connected", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+            Text(
+                "This page is the interface foundation. Version discovery, installation detection and game execution will be added in later milestones.",
+                color = Color(0xFFB8C4D8), fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 7.dp)
+            )
+            Button(onClick = {}, enabled = false, modifier = Modifier.padding(top = 15.dp)) {
+                Text("Game engine not ready")
+            }
+        }
+        GlassPanel(accent, glassStrength, Modifier.fillMaxWidth().padding(top = 12.dp)) {
+            Text("PLANNED HERE", color = accent, fontSize = 10.sp, letterSpacing = 1.5.sp)
+            Text("Profiles · Versions · Mod loaders · Runtime settings", fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
+        }
+    }
+}
+
+@Composable
+private fun DownloadsPage(accent: Color, glassStrength: Float) {
+    Column(Modifier.fillMaxSize()) {
+        Text("TRANSFER CENTER", color = accent, fontSize = 10.sp, letterSpacing = 2.sp)
+        Text("Downloads", fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 5.dp, bottom = 18.dp))
+        GlassPanel(accent, glassStrength, Modifier.fillMaxWidth()) {
+            Icon(Icons.Filled.CloudDownload, contentDescription = null, tint = accent, modifier = Modifier.size(34.dp))
+            Text("Nothing downloading", fontSize = 19.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
+            Text("The download queue, progress tracking, retry handling and file verification will be implemented here.", fontSize = 12.sp, color = Color(0xFFB8C4D8), lineHeight = 18.sp, modifier = Modifier.padding(top = 5.dp))
+        }
+    }
+}
+
+@Composable
+private fun WidgetsPage(
+    widgets: List<LauncherWidget>,
+    onWidgetsChanged: (List<LauncherWidget>) -> Unit,
+    accent: Color,
+    glassStrength: Float
+) {
+    Column(Modifier.fillMaxSize()) {
+        Text("MAKE IT YOURS", color = accent, fontSize = 10.sp, letterSpacing = 2.sp)
+        Text("Widget studio", fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 5.dp))
+        Text("Add, reorder, resize or remove dashboard cards.", color = Color(0xFFB0BCD0), fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp, bottom = 14.dp))
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("YOUR DASHBOARD", color = Color(0xFFA9B8D3), fontSize = 10.sp, letterSpacing = 1.5.sp)
+            widgets.forEachIndexed { index, widget ->
+                GlassPanel(accent, glassStrength, Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(widget.kind.title, fontWeight = FontWeight.SemiBold)
+                            Text(if (widget.wide) "Wide layout" else "Compact layout", color = Color(0xFFB8C4D8), fontSize = 11.sp)
+                        }
+                        IconButton(
+                            onClick = {
+                                if (index > 0) {
+                                    onWidgetsChanged(widgets.toMutableList().apply {
+                                        add(index - 1, removeAt(index))
+                                    })
+                                }
+                            },
+                            enabled = index > 0
+                        ) { Icon(Icons.Filled.ArrowUpward, contentDescription = "Move up", tint = accent) }
+                        IconButton(
+                            onClick = {
+                                if (index < widgets.lastIndex) {
+                                    onWidgetsChanged(widgets.toMutableList().apply {
+                                        add(index + 1, removeAt(index))
+                                    })
+                                }
+                            },
+                            enabled = index < widgets.lastIndex
+                        ) { Icon(Icons.Filled.ArrowDownward, contentDescription = "Move down", tint = accent) }
+                        IconButton(
+                            onClick = {
+                                onWidgetsChanged(widgets.filterNot { it.id == widget.id })
+                            }
+                        ) { Icon(Icons.Filled.Delete, contentDescription = "Remove widget", tint = Color(0xFFFF9AAA)) }
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            onWidgetsChanged(widgets.map {
+                                if (it.id == widget.id) it.copy(wide = !it.wide) else it
+                            })
+                        },
+                        modifier = Modifier.padding(top = 5.dp),
+                        border = BorderStroke(1.dp, accent.copy(alpha = 0.4f))
+                    ) {
+                        Text(if (widget.wide) "Make compact" else "Make wide")
+                    }
+                }
+            }
+            Text("WIDGET GALLERY", color = Color(0xFFA9B8D3), fontSize = 10.sp, letterSpacing = 1.5.sp, modifier = Modifier.padding(top = 8.dp))
+            WidgetKind.entries.forEach { kind ->
+                GlassPanel(accent, glassStrength, Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(kind.title, fontWeight = FontWeight.SemiBold)
+                            Text(kind.description, color = Color(0xFFB8C4D8), fontSize = 11.sp)
+                        }
+                        IconButton(onClick = {
+                            onWidgetsChanged(widgets + LauncherWidget(UUID.randomUUID().toString(), kind))
+                        }) {
+                            Icon(Icons.Filled.Add, contentDescription = "Add ${kind.title}", tint = accent)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
+@Composable
+private fun SettingsPage(
+    accent: Color,
+    accentIndex: Int,
+    glassStrength: Float,
+    onAccentSelected: (Int) -> Unit,
+    onGlassChanged: (Float) -> Unit
+) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Text("APPEARANCE", color = accent, fontSize = 10.sp, letterSpacing = 2.sp)
+        Text("Personalization", fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 5.dp, bottom = 18.dp))
+        GlassPanel(accent, glassStrength, Modifier.fillMaxWidth()) {
+            Text("ACCENT COLOUR", fontSize = 10.sp, letterSpacing = 1.5.sp, color = accent)
+            Row(Modifier.fillMaxWidth().padding(top = 13.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                accentChoices.forEachIndexed { index, colour ->
+                    Box(
+                        Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(colour)
+                            .then(
+                                if (accentIndex == index) Modifier.border(3.dp, Color.White, CircleShape)
+                                else Modifier.border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape)
+                            )
+                            .clickable { onAccentSelected(index) }
+                    )
+                }
+            }
+        }
+        GlassPanel(accent, glassStrength, Modifier.fillMaxWidth().padding(top = 12.dp)) {
+            Text("LIQUID GLASS INTENSITY", fontSize = 10.sp, letterSpacing = 1.5.sp, color = accent)
+            Text("${(glassStrength * 100).toInt()}%", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+            Slider(
+                value = glassStrength,
+                onValueChange = onGlassChanged,
+                valueRange = 0.15f..1f,
+                modifier = Modifier.padding(top = 5.dp)
+            )
+            Text("Controls the transparency and depth of the launcher panels.", color = Color(0xFFB8C4D8), fontSize = 11.sp)
+        }
+        GlassPanel(accent, glassStrength, Modifier.fillMaxWidth().padding(top = 12.dp)) {
+            Text("NATIVE CORE", color = accent, fontSize = 10.sp, letterSpacing = 1.5.sp)
+            Text(NativeBridge.statusLine(), modifier = Modifier.padding(top = 8.dp), fontSize = 13.sp)
+            Text("Rust integration is being developed separately from the interface.", color = Color(0xFFB8C4D8), fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+        }
+        Spacer(Modifier.height(18.dp))
+    }
+}
+
+@Composable
+private fun GlassPanel(
+    accent: Color,
+    glassStrength: Float,
+    modifier: Modifier = Modifier,
+    content: @Composable Column.() -> Unit
+) {
+    val panelShape = RoundedCornerShape(24.dp)
+    Column(
+        modifier = modifier
+            .clip(panelShape)
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.12f * glassStrength + 0.025f),
+                        Color.White.copy(alpha = 0.045f * glassStrength + 0.018f),
+                        accent.copy(alpha = 0.06f * glassStrength)
+                    )
+                )
+            )
+            .border(1.dp, Color.White.copy(alpha = 0.17f), panelShape)
+            .padding(16.dp),
+        content = content
+    )
+}
