@@ -16,7 +16,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -27,6 +30,7 @@ import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
@@ -45,6 +49,9 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -59,12 +66,22 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.abetterminecraftlauncher.bridge.NativeBridge
 import com.abetterminecraftlauncher.model.LauncherWidget
 import com.abetterminecraftlauncher.model.WidgetKind
 import com.abetterminecraftlauncher.model.defaultWidgets
+import com.abetterminecraftlauncher.storage.LauncherPreferences
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.glass.GlassOptics
+import dev.chrisbanes.haze.glass.GlassStyle
+import dev.chrisbanes.haze.glass.hazeGlass
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import java.util.UUID
 
 private enum class LauncherPage(val label: String, val icon: ImageVector) {
@@ -74,6 +91,10 @@ private enum class LauncherPage(val label: String, val icon: ImageVector) {
     DOWNLOADS("Downloads", Icons.Filled.CloudDownload),
     WIDGETS("Widgets", Icons.Filled.Tune),
     SETTINGS("Settings", Icons.Filled.Settings)
+}
+
+private val LocalLauncherHazeState = staticCompositionLocalOf<HazeState> {
+    error("Launcher Haze state was not provided")
 }
 
 private val accentChoices = listOf(
@@ -86,103 +107,160 @@ private val accentChoices = listOf(
 
 @Composable
 fun LauncherApp() {
+    val context = LocalContext.current.applicationContext
+    val hazeState = rememberHazeState()
+
     var page by rememberSaveable { mutableStateOf(LauncherPage.HOME) }
-    var widgets by remember { mutableStateOf(defaultWidgets()) }
-    var accentIndex by rememberSaveable { mutableIntStateOf(0) }
-    var glassStrength by rememberSaveable { mutableFloatStateOf(0.72f) }
+    var widgets by remember { mutableStateOf(LauncherPreferences.loadWidgets(context)) }
+    var accentIndex by remember { mutableIntStateOf(LauncherPreferences.loadAccentIndex(context)) }
+    var glassStrength by remember { mutableFloatStateOf(LauncherPreferences.loadGlassStrength(context)) }
+
+    LaunchedEffect(widgets) {
+        LauncherPreferences.saveWidgets(context, widgets)
+    }
+    LaunchedEffect(accentIndex) {
+        LauncherPreferences.saveAccentIndex(context, accentIndex)
+    }
+    LaunchedEffect(glassStrength) {
+        LauncherPreferences.saveGlassStrength(context, glassStrength)
+    }
+
     val accent = accentChoices[accentIndex]
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(
-                        Color(0xFF101A31),
-                        Color(0xFF080D19),
-                        Color(0xFF171127)
-                    )
-                )
-            )
+            .background(Color(0xFF080D19))
     ) {
-        // Soft ambient light behind the glass layers.
-        Box(
-            Modifier
-                .size(260.dp)
-                .align(Alignment.TopEnd)
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(accent.copy(alpha = 0.20f), Color.Transparent)
-                    ),
-                    CircleShape
-                )
+        // This is the real captured image source used by the Glass renderer.
+        LauncherBackdrop(
+            accent = accent,
+            modifier = Modifier
+                .fillMaxSize()
+                .hazeSource(state = hazeState)
         )
-        androidx.compose.material3.Scaffold(
-            containerColor = Color.Transparent,
-            bottomBar = {
-                NavigationBar(
-                    containerColor = Color(0xAA111827),
-                    contentColor = Color.White
+
+        CompositionLocalProvider(LocalLauncherHazeState provides hazeState) {
+            androidx.compose.material3.Scaffold(
+                containerColor = Color.Transparent,
+                bottomBar = {
+                    NavigationBar(
+                        modifier = Modifier.hazeGlass(
+                            input = HazeInput.Sources(hazeState),
+                            style = GlassStyle.clear
+                        ),
+                        containerColor = Color.Transparent,
+                        contentColor = Color.White
+                    ) {
+                        LauncherPage.entries.forEach { destination ->
+                            NavigationBarItem(
+                                selected = page == destination,
+                                onClick = { page = destination },
+                                icon = {
+                                    Icon(
+                                        destination.icon,
+                                        contentDescription = destination.label
+                                    )
+                                },
+                                label = { Text(destination.label, fontSize = 10.sp) }
+                            )
+                        }
+                    }
+                }
+            ) { padding ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                        .padding(horizontal = 18.dp)
                 ) {
-                    LauncherPage.entries.forEach { destination ->
-                        NavigationBarItem(
-                            selected = page == destination,
-                            onClick = { page = destination },
-                            icon = {
-                                Icon(
-                                    destination.icon,
-                                    contentDescription = destination.label
-                                )
-                            },
-                            label = { Text(destination.label, fontSize = 10.sp) }
+                    TopBar(accent = accent)
+                    when (page) {
+                        LauncherPage.HOME -> HomePage(
+                            widgets = widgets,
+                            accent = accent,
+                            glassStrength = glassStrength,
+                            onCustomize = { page = LauncherPage.WIDGETS }
+                        )
+                        LauncherPage.JAVA -> EditionPage(
+                            title = "Java Edition",
+                            subtitle = "Your Java instances, versions and modded profiles.",
+                            accent = accent,
+                            glassStrength = glassStrength
+                        )
+                        LauncherPage.BEDROCK -> EditionPage(
+                            title = "Bedrock Edition",
+                            subtitle = "Connect to your official Android Bedrock installation.",
+                            accent = accent,
+                            glassStrength = glassStrength
+                        )
+                        LauncherPage.DOWNLOADS -> DownloadsPage(accent, glassStrength)
+                        LauncherPage.WIDGETS -> WidgetsPage(
+                            widgets = widgets,
+                            onWidgetsChanged = { widgets = it },
+                            accent = accent,
+                            glassStrength = glassStrength
+                        )
+                        LauncherPage.SETTINGS -> SettingsPage(
+                            accent = accent,
+                            accentIndex = accentIndex,
+                            glassStrength = glassStrength,
+                            onAccentSelected = { accentIndex = it },
+                            onGlassChanged = { glassStrength = it }
                         )
                     }
                 }
             }
-        ) { padding ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .padding(horizontal = 18.dp)
-            ) {
-                TopBar(accent = accent)
-                when (page) {
-                    LauncherPage.HOME -> HomePage(
-                        widgets = widgets,
-                        accent = accent,
-                        glassStrength = glassStrength,
-                        onCustomize = { page = LauncherPage.WIDGETS }
-                    )
-                    LauncherPage.JAVA -> EditionPage(
-                        title = "Java Edition",
-                        subtitle = "Your Java instances, versions and modded profiles.",
-                        accent = accent,
-                        glassStrength = glassStrength
-                    )
-                    LauncherPage.BEDROCK -> EditionPage(
-                        title = "Bedrock Edition",
-                        subtitle = "Connect to your official Android Bedrock installation.",
-                        accent = accent,
-                        glassStrength = glassStrength
-                    )
-                    LauncherPage.DOWNLOADS -> DownloadsPage(accent, glassStrength)
-                    LauncherPage.WIDGETS -> WidgetsPage(
-                        widgets = widgets,
-                        onWidgetsChanged = { widgets = it },
-                        accent = accent,
-                        glassStrength = glassStrength
-                    )
-                    LauncherPage.SETTINGS -> SettingsPage(
-                        accent = accent,
-                        accentIndex = accentIndex,
-                        glassStrength = glassStrength,
-                        onAccentSelected = { accentIndex = it },
-                        onGlassChanged = { glassStrength = it }
-                    )
-                }
-            }
         }
+    }
+}
+
+@Composable
+private fun LauncherBackdrop(accent: Color, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier.background(
+            Brush.linearGradient(
+                colors = listOf(
+                    Color(0xFF14233E),
+                    Color(0xFF080D19),
+                    Color(0xFF211431)
+                )
+            )
+        )
+    ) {
+        Box(
+            Modifier
+                .size(360.dp)
+                .align(Alignment.TopEnd)
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(accent.copy(alpha = 0.62f), Color.Transparent)
+                    ),
+                    CircleShape
+                )
+        )
+        Box(
+            Modifier
+                .size(300.dp)
+                .align(Alignment.BottomStart)
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(Color(0xFF6D49B5).copy(alpha = 0.42f), Color.Transparent)
+                    ),
+                    CircleShape
+                )
+        )
+        Box(
+            Modifier
+                .size(220.dp)
+                .align(Alignment.CenterEnd)
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(Color(0xFF2D7FA5).copy(alpha = 0.30f), Color.Transparent)
+                    ),
+                    CircleShape
+                )
+        )
     }
 }
 
@@ -370,16 +448,55 @@ private fun WidgetsPage(
     accent: Color,
     glassStrength: Float
 ) {
+    val density = LocalDensity.current
+    val reorderDistance = with(density) { 118.dp.toPx() }
+
     Column(Modifier.fillMaxSize()) {
         Text("MAKE IT YOURS", color = accent, fontSize = 10.sp, letterSpacing = 2.sp)
         Text("Widget studio", fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 5.dp))
-        Text("Add, reorder, resize or remove dashboard cards.", color = Color(0xFFB0BCD0), fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp, bottom = 14.dp))
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Hold and drag a widget to reorder it. Resize or remove it below.", color = Color(0xFFB0BCD0), fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp, bottom = 14.dp))
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
             Text("YOUR DASHBOARD", color = Color(0xFFA9B8D3), fontSize = 10.sp, letterSpacing = 1.5.sp)
             widgets.forEachIndexed { index, widget ->
-                GlassPanel(accent, glassStrength, Modifier.fillMaxWidth()) {
+                var dragOffset by remember(widget.id) { mutableFloatStateOf(0f) }
+                GlassPanel(
+                    accent,
+                    glassStrength,
+                    Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer { translationY = dragOffset }
+                        .pointerInput(widget.id, index, widgets) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = { dragOffset = 0f },
+                                onDragEnd = { dragOffset = 0f },
+                                onDragCancel = { dragOffset = 0f },
+                                onDrag = { change, amount ->
+                                    change.consume()
+                                    dragOffset += amount.y
+                                    val shift = when {
+                                        dragOffset >= reorderDistance -> 1
+                                        dragOffset <= -reorderDistance -> -1
+                                        else -> 0
+                                    }
+                                    if (shift != 0) {
+                                        val target = (index + shift).coerceIn(0, widgets.lastIndex)
+                                        if (target != index) {
+                                            onWidgetsChanged(widgets.toMutableList().apply {
+                                                add(target, removeAt(index))
+                                            })
+                                            dragOffset -= shift * reorderDistance
+                                        }
+                                    }
+                                }
+                            )
+                        }
+                ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
+                        Icon(Icons.Filled.DragHandle, contentDescription = "Hold to drag", tint = accent)
+                        Column(Modifier.weight(1f).padding(start = 8.dp)) {
                             Text(widget.kind.title, fontWeight = FontWeight.SemiBold)
                             Text(if (widget.wide) "Wide layout" else "Compact layout", color = Color(0xFFB8C4D8), fontSize = 11.sp)
                         }
@@ -486,7 +603,7 @@ private fun SettingsPage(
         GlassPanel(accent, glassStrength, Modifier.fillMaxWidth().padding(top = 12.dp)) {
             Text("NATIVE CORE", color = accent, fontSize = 10.sp, letterSpacing = 1.5.sp)
             Text(NativeBridge.statusLine(), modifier = Modifier.padding(top = 8.dp), fontSize = 13.sp)
-            Text("Rust integration is being developed separately from the interface.", color = Color(0xFFB8C4D8), fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+            Text("Rust is built as a native Android library and loaded through JNI.", color = Color(0xFFB8C4D8), fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
         }
         Spacer(Modifier.height(18.dp))
     }
@@ -499,20 +616,35 @@ private fun GlassPanel(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val hazeState = LocalLauncherHazeState.current
     val panelShape = RoundedCornerShape(24.dp)
-    Column(
-        modifier = modifier
-            .clip(panelShape)
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        Color.White.copy(alpha = 0.12f * glassStrength + 0.025f),
-                        Color.White.copy(alpha = 0.045f * glassStrength + 0.018f),
-                        accent.copy(alpha = 0.06f * glassStrength)
-                    )
+    val glassStyle = remember(accent, glassStrength) {
+        GlassStyle.regular.then {
+            tint(accent.copy(alpha = 0.075f * glassStrength))
+            optics(
+                GlassOptics.regular.copy(
+                    refractionStrength = glassStrength.coerceIn(0.15f, 1f),
+                    refractionHeightFraction = 0.34f
                 )
             )
-            .border(1.dp, Color.White.copy(alpha = 0.17f), panelShape)
+            specularIntensity(0.92f)
+            ambientResponse(0.82f)
+            edgeSoftness(14.dp)
+            shape(panelShape)
+            chromaticAberrationStrength(0.12f)
+            rimHighlight(0.34f, 1.5.dp)
+            edgeOutline(Color.White.copy(alpha = 0.25f), 0.7.dp)
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .hazeGlass(
+                input = HazeInput.Sources(hazeState),
+                style = glassStyle
+            )
+            .clip(panelShape)
+            .border(1.dp, Color.White.copy(alpha = 0.12f), panelShape)
             .padding(16.dp),
         content = content
     )
