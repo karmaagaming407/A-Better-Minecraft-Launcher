@@ -4,7 +4,6 @@ import android.content.Context
 import android.net.Uri
 import org.json.JSONArray
 import java.net.URLEncoder
-import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -188,7 +187,7 @@ object ModrinthPackRepository {
                     require(urls.length() in 1..10) { "Invalid download mirror list" }
                     val target = File(profile, pathName)
                     check(target.parentFile?.let { it.mkdirs() || it.isDirectory } == true)
-                    if (target.isFile && target.length() == size && sha1(target.readBytes()).equals(sha1, true)) continue
+                    if (target.isFile && target.length() == size && sha1(target).equals(sha1, true)) continue
                     var saved = false
                     var lastError: Throwable? = null
                     for (u in 0 until urls.length()) {
@@ -222,7 +221,7 @@ object ModrinthPackRepository {
                                         require(total == size) { "Downloaded file is incomplete" }
                                     }
                                 }
-                                require(sha1(temp.readBytes()).equals(sha1, true)) { "Mod file SHA-1 mismatch" }
+                                require(sha1(temp).equals(sha1, true)) { "Mod file SHA-1 mismatch" }
                                 if (target.exists()) target.delete()
                                 check(temp.renameTo(target)) { "Could not save modpack file" }
                                 saved = true
@@ -231,7 +230,9 @@ object ModrinthPackRepository {
                                 connection.disconnect()
                                 if (temp.exists()) temp.delete()
                             }
-                        } catch (error: Throwable) {
+                        } catch (error: kotlinx.coroutines.CancellationException) {
+                            throw error
+                        } catch (error: Exception) {
                             lastError = error
                         }
                     }
