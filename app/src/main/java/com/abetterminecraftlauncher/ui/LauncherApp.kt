@@ -89,6 +89,9 @@ import com.abetterminecraftlauncher.model.WidgetKind
 import com.abetterminecraftlauncher.model.defaultWidgets
 import com.abetterminecraftlauncher.storage.LauncherPreferences
 import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.HazeColorEffect
+import dev.chrisbanes.haze.blur.hazeBlur
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.glass.GlassOptics
 import dev.chrisbanes.haze.glass.GlassStyle
@@ -864,7 +867,24 @@ private fun SettingsPage(
             Text("Controls the optical response, refraction strength and accent tint of Glass surfaces.", color = Color(0xFFB8C4D8), fontSize = 11.sp)
         }
         GlassPanel(accent, glassStrength, Modifier.fillMaxWidth().padding(top = 12.dp)) {
-            Text("NATIVE CORE", color = accent, fontSize = 10.sp, letterSpacing = 1.5.sp)
+            Text("GLASS RENDERER", color = accent, fontSize = 10.sp, letterSpacing = 1.5.sp)
+            Text(
+                if (GlassRuntimeSupport.nativeBackdropGlassAvailable()) "Native backdrop Glass eligible"
+                else "Live source-backed blur active",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+            Text(
+                GlassRuntimeSupport.renderingDescription(),
+                color = Color(0xFFB8C4D8),
+                fontSize = 11.sp,
+                lineHeight = 17.sp,
+                modifier = Modifier.padding(top = 5.dp)
+            )
+        }
+        GlassPanel(accent, glassStrength, Modifier.fillMaxWidth().padding(top = 12.dp)) {
+            Text("RUST NATIVE CORE", color = accent, fontSize = 10.sp, letterSpacing = 1.5.sp)
             Text(NativeBridge.statusLine(), modifier = Modifier.padding(top = 8.dp), fontSize = 13.sp)
             Text(NativeBridge.capabilitiesLine(), color = Color(0xFFB8C4D8), fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp))
         }
@@ -881,6 +901,25 @@ private fun GlassPanel(
 ) {
     val hazeState = LocalLauncherHazeState.current
     val panelShape = RoundedCornerShape(24.dp)
+    val nativeGlass = remember { GlassRuntimeSupport.nativeBackdropGlassAvailable() }
+
+    // On Android 13-17.1 Haze's Glass fallback intentionally simplifies its
+    // optics. This independent Haze Blur layer still samples and blurs the
+    // actual background pixels, rather than substituting a coloured overlay.
+    // Android 17.2+ uses the native backdrop Glass path and does not need this
+    // additional blur layer.
+    val sourceBlurStyle = remember(accent, glassStrength) {
+        HazeBlurStyle {
+            blurRadius((14f + 10f * glassStrength.coerceIn(0.15f, 1f)).dp)
+            noiseFactor(0.06f)
+            colorEffects(
+                listOf(
+                    HazeColorEffect.tint(accent.copy(alpha = 0.025f * glassStrength))
+                )
+            )
+        }
+    }
+
     val glassStyle = remember(accent, glassStrength) {
         GlassStyle.regular.then {
             tint(accent.copy(alpha = 0.075f * glassStrength))
@@ -897,18 +936,38 @@ private fun GlassPanel(
             chromaticAberrationStrength(0.12f)
             rimHighlight(0.34f, 1.5.dp)
             edgeOutline(Color.White.copy(alpha = 0.25f), 0.7.dp)
+            // The Blur layer behind this surface supplies a real source blur
+            // on older Android versions; avoid a second opaque fallback scrim.
+            fallbackColor(Color.Transparent)
         }
     }
 
-    Column(
-        modifier = modifier
-            .hazeGlass(
-                input = HazeInput.Backdrop(hazeState),
-                style = glassStyle
+    Box(
+        modifier = modifier.clip(panelShape)
+    ) {
+        if (!nativeGlass) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .hazeBlur(
+                        input = HazeInput.Sources(hazeState),
+                        style = sourceBlurStyle
+                    )
+                    .clip(panelShape)
             )
-            .clip(panelShape)
-            .border(1.dp, Color.White.copy(alpha = 0.12f), panelShape)
-            .padding(16.dp),
-        content = content
-    )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .hazeGlass(
+                    input = HazeInput.Backdrop(hazeState),
+                    style = glassStyle
+                )
+                .clip(panelShape)
+                .border(1.dp, Color.White.copy(alpha = 0.12f), panelShape)
+                .padding(16.dp),
+            content = content
+        )
+    }
 }
