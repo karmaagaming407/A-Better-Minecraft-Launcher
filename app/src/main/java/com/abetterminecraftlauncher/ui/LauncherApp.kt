@@ -66,6 +66,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -84,6 +85,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.abetterminecraftlauncher.bridge.NativeBridge
 import com.abetterminecraftlauncher.data.MojangVersionRepository
+import com.abetterminecraftlauncher.data.MojangVersionEntry
 import com.abetterminecraftlauncher.model.LauncherWidget
 import com.abetterminecraftlauncher.model.WidgetKind
 import com.abetterminecraftlauncher.model.defaultWidgets
@@ -101,6 +103,7 @@ import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import java.util.UUID
 
 private enum class LauncherPage(val label: String, val icon: ImageVector) {
@@ -532,31 +535,46 @@ private fun EditionPage(
     isBedrock: Boolean
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val bedrockIntent = remember(context, isBedrock) {
         if (isBedrock) context.packageManager.getLaunchIntentForPackage("com.mojang.minecraftpe") else null
     }
+
     var manifestLoading by remember(isBedrock) { mutableStateOf(!isBedrock) }
     var latestRelease by remember(isBedrock) { mutableStateOf<String?>(null) }
     var latestSnapshot by remember(isBedrock) { mutableStateOf<String?>(null) }
     var versionCount by remember(isBedrock) { mutableIntStateOf(0) }
+    var versions by remember(isBedrock) { mutableStateOf(emptyList<MojangVersionEntry>()) }
     var manifestError by remember(isBedrock) { mutableStateOf<String?>(null) }
+    var downloadingVersion by remember(isBedrock) { mutableStateOf<String?>(null) }
+    var downloadedMessage by remember(isBedrock) { mutableStateOf<String?>(null) }
+    var downloadedVersionIds by remember(isBedrock) {
+        mutableStateOf(
+            MojangVersionRepository.listDownloadedMetadata(context)
+                .map { it.nameWithoutExtension }
+                .toSet()
+        )
+    }
+
+    suspend fun refreshCatalog() {
+        manifestLoading = true
+        manifestError = null
+        val result = withContext(Dispatchers.IO) {
+            runCatching { MojangVersionRepository.fetchLatest() }
+        }
+        result.onSuccess { summary ->
+            latestRelease = summary.latestRelease
+            latestSnapshot = summary.latestSnapshot
+            versionCount = summary.versionCount
+            versions = summary.versions
+        }.onFailure { error ->
+            manifestError = error.message ?: "Could not load Mojang version data"
+        }
+        manifestLoading = false
+    }
 
     LaunchedEffect(isBedrock) {
-        if (!isBedrock) {
-            manifestLoading = true
-            val result = withContext(Dispatchers.IO) {
-                runCatching { MojangVersionRepository.fetchLatest() }
-            }
-            result.onSuccess { summary ->
-                latestRelease = summary.latestRelease
-                latestSnapshot = summary.latestSnapshot
-                versionCount = summary.versionCount
-                manifestError = null
-            }.onFailure { error ->
-                manifestError = error.message ?: "Could not load Mojang version data"
-            }
-            manifestLoading = false
-        }
+        if (!isBedrock) refreshCatalog()
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -623,53 +641,177 @@ private fun EditionPage(
                         modifier = Modifier.padding(top = 7.dp)
                     )
                     latestRelease != null -> Text(
-                        "Snapshot: ${latestSnapshot ?: "Unknown"} · ${versionCount} versions indexed",
+                        "Snapshot: ${latestSnapshot ?: "Unknown"} · ${versionCount} versions indexed and validated by Rust",
                         color = Color(0xFFB8C4D8),
                         fontSize = 12.sp,
                         modifier = Modifier.padding(top = 7.dp)
                     )
                     else -> Text(
-                        "The launcher fetches the public Mojang manifest and validates it through the Rust core.",
+                        "The launcher fetches the public Mojang manifest and validates its version IDs, URLs and checksums through the Rust core.",
                         color = Color(0xFFB8C4D8),
                         fontSize = 12.sp,
                         lineHeight = 18.sp,
                         modifier = Modifier.padding(top = 7.dp)
                     )
                 }
-                Button(
-                    onClick = {},
-                    enabled = false,
-                    modifier = Modifier.padding(top = 15.dp)
+                OutlinedButton(
+                    onClick = { scope.launch { refreshCatalog() } },
+                    enabled = !manifestLoading,
+                    modifier = Modifier.padding(top = 12.dp),
+                    border = BorderStroke(1.dp, accent.copy(alpha = 0.45f))
                 ) {
-                    Text("Java runtime not installed yet")
+                    Text(if (manifestLoading) "Refreshing…" else "Refresh version list")
                 }
             }
-        }
 
-        GlassPanel(accent, glassStrength, Modifier.fillMaxWidth().padding(top = 12.dp)) {
-            Text("NEXT ENGINE MODULES", color = accent, fontSize = 10.sp, letterSpacing = 1.5.sp)
-            Text(
-                if (isBedrock) {
-                    "World selection · Supported file access · Session handoff"
-                } else {
-                    "Runtime installation · Asset downloads · JVM · Graphics and input"
-                },
-                fontSize = 14.sp,
-                modifier = Modifier.padding(top = 8.dp)
-            )
+            downloadedMessage?.let { message ->
+                GlassPanel(accent, glassStrength, Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                    Text(message, color = accent, fontSize = 12.sp, lineHeight = 17.sp)
+                }
+            }
+
+            if (versions.isNotEmpty()) {
+                Text(
+                    "AVAILABLE VERSIONS",
+                    color = Color(0xFFA9B8D3),
+                    fontSize = 10.sp,
+                    letterSpacing = 1.5.sp,
+                    modifier = Modifier.padding(top = 17.dp, bottom = 9.dp)
+                )
+                versions.take(12).forEach { version ->
+                    GlassPanel(accent, glassStrength, Modifier.fillMaxWidth().padding(bottom = 9.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(version.id, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    when {
+                                        version.id == latestRelease -> "LATEST RELEASE"
+                                        version.id == latestSnapshot -> "LATEST SNAPSHOT"
+                                        else -> version.type.uppercase()
+                                    },
+                                    color = accent,
+                                    fontSize = 9.sp,
+                                    letterSpacing = 1.2.sp,
+                                    modifier = Modifier.padding(top = 4.dp)
+                                )
+                            }
+                            Button(
+                                onClick = {
+                                    scope.launch {
+                                        downloadingVersion = version.id
+                                        downloadedMessage = null
+                                        val result = withContext(Dispatchers.IO) {
+                                            runCatching {
+                                                MojangVersionRepository.downloadVersionMetadata(context, version)
+                                            }
+                                        }
+                                        result.onSuccess { file ->
+                                            downloadedVersionIds = downloadedVersionIds + version.id
+                                            downloadedMessage = "Verified and saved ${file.name} to the launcher's private metadata storage."
+                                        }.onFailure { error ->
+                                            downloadedMessage = "Could not download ${version.id}: ${error.message ?: "unknown error"}"
+                                        }
+                                        downloadingVersion = null
+                                    }
+                                },
+                                enabled = downloadingVersion == null
+                            ) {
+                                Text(
+                                    when {
+                                        downloadingVersion == version.id -> "Saving…"
+                                        version.id in downloadedVersionIds -> "Saved"
+                                        else -> "Get metadata"
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            GlassPanel(accent, glassStrength, Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+                Text("JAVA ENGINE STATUS", color = accent, fontSize = 10.sp, letterSpacing = 1.5.sp)
+                Text(
+                    "Version catalog and metadata verification are available. Game installation, Microsoft entitlement and a tested Android Java runtime are still required before launching Java Edition.",
+                    fontSize = 12.sp,
+                    color = Color(0xFFB8C4D8),
+                    lineHeight = 18.sp,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+                Button(onClick = {}, enabled = false, modifier = Modifier.padding(top = 12.dp)) {
+                    Text("Java runtime not installed")
+                }
+            }
         }
     }
 }
 
 @Composable
 private fun DownloadsPage(accent: Color, glassStrength: Float) {
+    val context = LocalContext.current
+    var metadataFiles by remember {
+        mutableStateOf(MojangVersionRepository.listDownloadedMetadata(context))
+    }
+
     Column(Modifier.fillMaxSize()) {
         Text("TRANSFER CENTER", color = accent, fontSize = 10.sp, letterSpacing = 2.sp)
-        Text("Downloads", fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 5.dp, bottom = 18.dp))
+        Row(
+            Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Downloads", fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            OutlinedButton(
+                onClick = { metadataFiles = MojangVersionRepository.listDownloadedMetadata(context) },
+                border = BorderStroke(1.dp, accent.copy(alpha = 0.45f))
+            ) {
+                Text("Refresh")
+            }
+        }
+
         GlassPanel(accent, glassStrength, Modifier.fillMaxWidth()) {
             Icon(Icons.Filled.CloudDownload, contentDescription = null, tint = accent, modifier = Modifier.size(34.dp))
-            Text("Nothing downloading", fontSize = 19.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
-            Text("The download queue, progress tracking, retry handling and file verification will be implemented here.", fontSize = 12.sp, color = Color(0xFFB8C4D8), lineHeight = 18.sp, modifier = Modifier.padding(top = 5.dp))
+            Text(
+                "${metadataFiles.size} verified metadata files",
+                fontSize = 19.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 12.dp)
+            )
+            Text(
+                "These are official version JSON files saved after SHA-1 verification. Client JARs, libraries and game assets are not downloaded until the account and game-installation pipeline is implemented.",
+                fontSize = 12.sp,
+                color = Color(0xFFB8C4D8),
+                lineHeight = 18.sp,
+                modifier = Modifier.padding(top = 5.dp)
+            )
+        }
+
+        if (metadataFiles.isEmpty()) {
+            GlassPanel(accent, glassStrength, Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                Text("No metadata downloaded yet", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Open Java Edition and select Get metadata next to a version.",
+                    fontSize = 12.sp,
+                    color = Color(0xFFB8C4D8),
+                    modifier = Modifier.padding(top = 5.dp)
+                )
+            }
+        } else {
+            Column(
+                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                metadataFiles.forEach { file ->
+                    GlassPanel(accent, glassStrength, Modifier.fillMaxWidth()) {
+                        Text(file.nameWithoutExtension, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "${(file.length() / 1024f).toInt()} KB · verified metadata",
+                            fontSize = 11.sp,
+                            color = Color(0xFFB8C4D8),
+                            modifier = Modifier.padding(top = 5.dp)
+                        )
+                    }
+                }
+            }
         }
     }
 }
