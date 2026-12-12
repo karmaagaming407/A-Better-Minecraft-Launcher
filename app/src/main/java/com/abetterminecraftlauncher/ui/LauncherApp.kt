@@ -913,57 +913,60 @@ private fun WidgetsPage(
     var editTitle by rememberSaveable { mutableStateOf("") }
     var editBody by rememberSaveable { mutableStateOf("") }
 
-    AlertDialog(
-        onDismissRequest = { editingWidgetId = null },
-        title = { Text("Edit custom note") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = editTitle,
-                    onValueChange = { editTitle = it.take(50) },
-                    label = { Text("Widget title") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = editBody,
-                    onValueChange = { editBody = it.take(500) },
-                    label = { Text("Your text") },
-                    minLines = 3,
-                    maxLines = 5,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    val id = editingWidgetId
-                    if (id != null) {
-                        onWidgetsChanged(
-                            widgets.map { widget ->
-                                if (widget.id == id) {
-                                    widget.copy(
-                                        customTitle = editTitle.trim().ifBlank { "Your note" },
-                                        customBody = editBody.trim()
-                                    )
-                                } else {
-                                    widget
-                                }
-                            }
-                        )
-                    }
-                    editingWidgetId = null
+    if (editingWidgetId != null) {
+        AlertDialog(
+            onDismissRequest = { editingWidgetId = null },
+            title = { Text("Edit custom note") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = editTitle,
+                        onValueChange = { editTitle = it.take(50) },
+                        label = { Text("Widget title") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = editBody,
+                        onValueChange = { editBody = it.take(500) },
+                        label = { Text("Your text") },
+                        minLines = 3,
+                        maxLines = 5,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
-            ) { Text("Save") }
-        },
-        dismissButton = {
-            TextButton(onClick = { editingWidgetId = null }) { Text("Cancel") }
-        },
-        containerColor = Color(0xFF151D2D),
-        titleContentColor = Color.White,
-        textContentColor = Color(0xFFD8E1F2)
-    )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val id = editingWidgetId
+                        if (id != null) {
+                            onWidgetsChanged(
+                                widgets.map { widget ->
+                                    if (widget.id == id) {
+                                        widget.copy(
+                                            customTitle = editTitle.trim().ifBlank { "Your note" },
+                                            customBody = editBody.trim()
+                                        )
+                                    } else {
+                                        widget
+                                    }
+                                }
+                            )
+                        }
+                        editingWidgetId = null
+                    }
+                ) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingWidgetId = null }) { Text("Cancel") }
+            },
+            containerColor = Color(0xFF151D2D),
+            titleContentColor = Color.White,
+            textContentColor = Color(0xFFD8E1F2)
+        )
+    
+        }
 
     Column(Modifier.fillMaxSize()) {
         Text("MAKE IT YOURS", color = accent, fontSize = 10.sp, letterSpacing = 2.sp)
