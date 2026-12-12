@@ -139,6 +139,7 @@ fun LauncherApp() {
     var widgets by remember { mutableStateOf(LauncherPreferences.loadWidgets(context)) }
     var accentIndex by remember { mutableIntStateOf(LauncherPreferences.loadAccentIndex(context)) }
     var glassStrength by remember { mutableFloatStateOf(LauncherPreferences.loadGlassStrength(context)) }
+    var memoryBudgetMib by remember { mutableIntStateOf(LauncherPreferences.loadMemoryBudgetMib(context)) }
     var backgroundUri by remember { mutableStateOf(LauncherPreferences.loadBackgroundUri(context)) }
     var latestRelease by rememberSaveable { mutableStateOf<String?>(null) }
     var catalogStatus by rememberSaveable { mutableStateOf("Checking official version catalog…") }
@@ -177,6 +178,9 @@ fun LauncherApp() {
     }
     LaunchedEffect(glassStrength) {
         LauncherPreferences.saveGlassStrength(context, glassStrength)
+    }
+    LaunchedEffect(memoryBudgetMib) {
+        LauncherPreferences.saveMemoryBudgetMib(context, memoryBudgetMib)
     }
     LaunchedEffect(backgroundUri) {
         LauncherPreferences.saveBackgroundUri(context, backgroundUri)
@@ -292,6 +296,8 @@ fun LauncherApp() {
                             accent = accent,
                             accentIndex = accentIndex,
                             glassStrength = glassStrength,
+                            memoryBudgetMib = memoryBudgetMib,
+                            onMemoryBudgetChanged = { memoryBudgetMib = it },
                             onAccentSelected = { accentIndex = it },
                             onGlassChanged = { glassStrength = it },
                             backgroundUri = backgroundUri,
@@ -1108,6 +1114,8 @@ private fun SettingsPage(
     accent: Color,
     accentIndex: Int,
     glassStrength: Float,
+    memoryBudgetMib: Int,
+    onMemoryBudgetChanged: (Int) -> Unit,
     onAccentSelected: (Int) -> Unit,
     onGlassChanged: (Float) -> Unit,
     backgroundUri: String?,
@@ -1190,6 +1198,46 @@ private fun SettingsPage(
                 color = Color(0xFFB8C4D8),
                 fontSize = 11.sp,
                 lineHeight = 17.sp,
+                modifier = Modifier.padding(top = 5.dp)
+            )
+        }
+        val memoryStats = remember(LocalContext.current) {
+            readSystemMemoryMiB(LocalContext.current)
+        }
+        val memoryValidation = remember(memoryBudgetMib, memoryStats.first) {
+            NativeBridge.validateMemory(memoryBudgetMib, memoryStats.first)
+        }
+        GlassPanel(accent, glassStrength, Modifier.fillMaxWidth().padding(top = 12.dp)) {
+            Text("JAVA MEMORY BUDGET", fontSize = 10.sp, letterSpacing = 1.5.sp, color = accent)
+            Text("$memoryBudgetMib MiB", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+            Slider(
+                value = memoryBudgetMib.toFloat(),
+                onValueChange = { onMemoryBudgetChanged(it.toInt().coerceIn(512, 4096)) },
+                valueRange = 512f..4096f,
+                steps = 27,
+                modifier = Modifier.padding(top = 5.dp)
+            )
+            Text(
+                "Available system memory: ${memoryStats.first} MiB",
+                color = Color(0xFFB8C4D8),
+                fontSize = 11.sp
+            )
+            Text(
+                if (memoryValidation.startsWith("ok|")) {
+                    "Rust check: safe for the current available-memory reading."
+                } else {
+                    "Rust check: ${memoryValidation.substringAfter('|')}"
+                },
+                color = if (memoryValidation.startsWith("ok|")) accent else Color(0xFFFFB0B0),
+                fontSize = 11.sp,
+                lineHeight = 16.sp,
+                modifier = Modifier.padding(top = 6.dp)
+            )
+            Text(
+                "Saved for the future Java launch configuration. It does not start or allocate a game runtime yet.",
+                color = Color(0xFFB8C4D8),
+                fontSize = 10.sp,
+                lineHeight = 15.sp,
                 modifier = Modifier.padding(top = 5.dp)
             )
         }
