@@ -18,6 +18,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 data class MicrosoftDeviceCode(
+    val deviceCode: String,
     val userCode: String,
     val verificationUri: String,
     val message: String,
@@ -145,7 +146,7 @@ object MicrosoftAccountRepository {
             uuid = profile.getString("id"),
             accessToken = minecraftToken,
             refreshToken = refresh,
-            expiresAtMillis = System.currentTimeMillis() + token.optLong("expires_in", 3600L) * 1000
+            expiresAtMillis = System.currentTimeMillis() + minecraft.optLong("expires_in", 3600L) * 1000
         )
         save(context, account)
         account
