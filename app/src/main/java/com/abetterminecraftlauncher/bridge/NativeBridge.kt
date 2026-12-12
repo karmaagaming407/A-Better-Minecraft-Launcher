@@ -1,8 +1,10 @@
 package com.abetterminecraftlauncher.bridge
 
 /**
- * Optional JNI bridge. The Android UI remains usable while the Rust library
- * is not yet cross-compiled and packaged for the device ABI.
+ * JNI facade for the Rust launcher core.
+ *
+ * The Android UI remains usable if the native library is missing. Operations
+ * requiring Rust return an explicit error instead of pretending they worked.
  */
 object NativeBridge {
     private val loaded: Boolean = try {
@@ -17,6 +19,8 @@ object NativeBridge {
     private external fun nativeCoreVersion(): String
     private external fun nativeCapabilities(): String
     private external fun nativeValidateMemory(requestedMib: Int, availableMib: Int): String
+    private external fun nativeParseVersionManifest(json: String): String
+    private external fun nativeValidateVersionId(value: String): String
 
     fun statusLine(): String = if (loaded) {
         runCatching { "Rust core " + nativeCoreVersion() }
@@ -34,6 +38,20 @@ object NativeBridge {
     fun validateMemory(requestedMib: Int, availableMib: Int): String = if (loaded) {
         runCatching { nativeValidateMemory(requestedMib, availableMib) }
             .getOrDefault("invalid|Native validation failed")
+    } else {
+        "unavailable|Rust core is not loaded"
+    }
+
+    fun parseVersionManifest(json: String): String = if (loaded) {
+        runCatching { nativeParseVersionManifest(json) }
+            .getOrElse { """{"error":"Native manifest parsing failed"}""" }
+    } else {
+        """{"error":"Rust core is not packaged"}"""
+    }
+
+    fun validateVersionId(value: String): String = if (loaded) {
+        runCatching { nativeValidateVersionId(value) }
+            .getOrDefault("invalid|Native version validation failed")
     } else {
         "unavailable|Rust core is not loaded"
     }

@@ -1,16 +1,23 @@
 //! Native foundation for A Better Minecraft Launcher.
 //!
-//! The Android-facing UI is Kotlin/Compose. Portable launcher rules, metadata,
-//! validation and engine orchestration belong in this Rust crate and are
-//! exposed through the JNI bridge below.
+//! Kotlin/Compose owns Android UI and platform APIs. Rust owns portable
+//! launcher-engine models, metadata parsing, validation and launch planning.
 
+mod download;
+mod instances;
+mod launch;
 mod model;
+mod version_manifest;
 
-use jni::objects::JObject;
+use jni::objects::{JObject, JString};
 use jni::sys::{jint, jstring};
 use jni::JNIEnv;
 
-pub use model::{validate_memory_budget, GameEdition, InstanceDescriptor, MemoryBudget, VersionId};
+pub use download::{is_safe_relative_path, DownloadArtifact, DownloadPlan};
+pub use instances::{InstanceCatalog, InstanceDescriptor};
+pub use launch::{JavaLaunchPlan, JavaLaunchRequest};
+pub use model::{validate_memory_budget, GameEdition, MemoryBudget, VersionId};
+pub use version_manifest::{VersionManifest, VersionManifestSummary};
 
 pub const CORE_VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -18,6 +25,12 @@ fn java_string(env: &mut JNIEnv<'_>, value: &str) -> jstring {
     env.new_string(value)
         .expect("JNI should be able to allocate a string")
         .into_raw()
+}
+
+fn read_java_string(env: &mut JNIEnv<'_>, value: &JString<'_>) -> Result<String, String> {
+    env.get_string(value)
+        .map(|value| value.into())
+        .map_err(|error| format!("Could not read Java string: {error}"))
 }
 
 #[no_mangle]
@@ -35,7 +48,7 @@ pub extern "system" fn Java_com_abetterminecraftlauncher_bridge_NativeBridge_nat
 ) -> jstring {
     java_string(
         &mut env,
-        "jni|version-validation|memory-budget-validation|instance-model",
+        "jni|version-manifest-parser|download-path-validation|download-planning|instance-catalog|java-launch-plan|memory-budget-validation",
     )
 }
 
@@ -53,6 +66,39 @@ pub extern "system" fn Java_com_abetterminecraftlauncher_bridge_NativeBridge_nat
             Ok(budget) => format!("ok|{} MiB", budget.requested_mib),
             Err(error) => format!("invalid|{error}"),
         }
+    };
+    java_string(&mut env, &result)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_abetterminecraftlauncher_bridge_NativeBridge_nativeParseVersionManifest(
+    mut env: JNIEnv<'_>,
+    _this: JObject<'_>,
+    input: JString<'_>,
+) -> jstring {
+    let result = match read_java_string(&mut env, &input) {
+        Ok(json) => match VersionManifest::parse(&json) {
+            Ok(manifest) => serde_json::to_string(&manifest.summary())
+                .unwrap_or_else(|error| format!(r#"{{"error":"Could not encode manifest: {error}"}}"#)),
+            Err(error) => serde_json::json!({"error": error}).to_string(),
+        },
+        Err(error) => serde_json::json!({"error": error}).to_string(),
+    };
+    java_string(&mut env, &result)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_abetterminecraftlauncher_bridge_NativeBridge_nativeValidateVersionId(
+    mut env: JNIEnv<'_>,
+    _this: JObject<'_>,
+    input: JString<'_>,
+) -> jstring {
+    let result = match read_java_string(&mut env, &input) {
+        Ok(value) => match VersionId::parse(&value) {
+            Ok(version) => format!("ok|{}", version.as_str()),
+            Err(error) => format!("invalid|{error}"),
+        },
+        Err(error) => format!("invalid|{error}"),
     };
     java_string(&mut env, &result)
 }
